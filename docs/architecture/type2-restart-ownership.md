@@ -30,12 +30,18 @@ endpoint is retired. Preserve foreign state and retain unresolved host
 resources for operator investigation; do not infer cleanup authority from
 missing files or stale tuples.
 
+An inventory API transport failure blocks the current export/import observation
+and new advertisements without changing its durable grant or acknowledged
+route UUIDs. It cannot initiate withdrawal during a running cycle or startup.
+An independent identity, integrity or authorization rejection remains a denial;
+temporary API failure cannot erase an existing administrative fence.
+
 Restart, missed-DEL/orphan behavior and Kubernetes API-unavailability require
 distinct test scenarios. Orphan/API-outage operational acceptance remains
 incomplete; generalized production recovery is not guaranteed. See the
 [security contract](../security/netlink-deployment-security-contract.md),
 [CNI lifecycle](cni-endpoint-continuity.md), and
-[release scope](../release/v0.1.0.md).
+[release scope](../release/publication-readiness.md).
 
 The [agent restart](../uml/node-agent-restart-sequence.svg),
 [speaker restart](../uml/gobgp-speaker-restart-sequence.svg), and

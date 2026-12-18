@@ -3,11 +3,34 @@
 import unittest
 from pathlib import Path
 import json
+from unittest import mock
+import containerlab
 
 from remote2_restart import Remote2Restarts, foreign_paths
 
 
 class RestartTests(unittest.TestCase):
+    def test_witness_waits_for_committed_journal_and_preserves_pending_observations(self):
+        fixture = Remote2Restarts(Path("/tmp/not-created"), "unit-cluster")
+        pending = {"Record": {"Pending": {"Operation": "verify"}}}
+        committed = {"Record": {"Pending": None}}
+        def wait(action, message):
+            self.assertFalse(action())
+            self.assertTrue(action())
+        with mock.patch.object(fixture, "rread", side_effect=[pending, committed]) as read, \
+                mock.patch.object(fixture, "wait", side_effect=wait):
+            self.assertEqual(fixture.settled_journal("journal.json", "before"), committed)
+            self.assertEqual(read.call_args_list, [
+                mock.call("journal.json", "before"),
+                mock.call("journal.json", "before-settle-1")])
+        def blocked(action, message):
+            self.assertFalse(action())
+            raise containerlab.LabError(message)
+        with mock.patch.object(fixture, "rread", return_value=pending), \
+                mock.patch.object(fixture, "wait", side_effect=blocked), \
+                self.assertRaisesRegex(containerlab.LabError, "did not settle"):
+            fixture.settled_journal("journal.json", "before")
+
     def test_pinned_gobgp_json_session_enum(self):
         fixture = Remote2Restarts(Path("/tmp/not-created"), "unit-cluster")
         for state in range(1, 7):

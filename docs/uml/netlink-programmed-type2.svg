@@ -5,7 +5,7 @@
  -->
 <!-- Title: NetlinkType2 Pages: 1 -->
 <svg width="1180pt" height="859pt"
- viewBox="0.00 0.00 1180.30 858.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+ viewBox="0.00 0.00 1180.30 858.80" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="100%" height="100%" fill="#ffffff"/>
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 844.4)">
 <title>NetlinkType2</title>
 <polygon fill="white" stroke="transparent" points="-14.4,14.4 -14.4,-844.4 1165.9,-844.4 1165.9,14.4 -14.4,14.4"/>
@@ -206,7 +206,7 @@
 <path fill="white" stroke="#aab8c8" d="M305.5,-390C305.5,-390 87.5,-390 87.5,-390 81.5,-390 75.5,-384 75.5,-378 75.5,-378 75.5,-336 75.5,-336 75.5,-330 81.5,-324 87.5,-324 87.5,-324 305.5,-324 305.5,-324 311.5,-324 317.5,-330 317.5,-336 317.5,-336 317.5,-378 317.5,-378 317.5,-384 311.5,-390 305.5,-390"/>
 <text text-anchor="middle" x="196.5" y="-372.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Remote state on mapped Linux devices</text>
 <text text-anchor="middle" x="196.5" y="-360.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">VXLAN FDB: MAC &#45;&gt; remote VTEP</text>
-<text text-anchor="middle" x="196.5" y="-348.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Bridge ARP/ND neighbor: IP &#45;&gt; MAC</text>
+<text text-anchor="middle" x="196.5" y="-348.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Bridge IPv4 neighbor: IP &#45;&gt; MAC</text>
 <text text-anchor="middle" x="196.5" y="-336.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Owned entries marked EXT_LEARNED</text>
 </g>
 <!-- local -->
@@ -258,7 +258,7 @@
 <path fill="white" stroke="transparent" d="M976.5,-36C976.5,-36 494.5,-36 494.5,-36 488.5,-36 482.5,-30 482.5,-24 482.5,-24 482.5,-12 482.5,-12 482.5,-6 488.5,0 494.5,0 494.5,0 976.5,0 976.5,0 982.5,0 988.5,-6 988.5,-12 988.5,-12 988.5,-24 988.5,-24 988.5,-30 982.5,-36 976.5,-36"/>
 <text text-anchor="middle" x="735.5" y="-27.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Blue: remote import/control &#160;&#160;Amber: local export/control &#160;&#160;Green: packets</text>
 <text text-anchor="middle" x="735.5" y="-15.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Implemented native Linux export is distinct from cni/framework/standalone OVN observers.</text>
-<text text-anchor="middle" x="735.5" y="-3.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Historical bounded tests are not live acceptance of the current dependency&#45;upgraded tree.</text>
+<text text-anchor="middle" x="735.5" y="-3.2" font-family="DejaVu Sans" font-size="11.00" fill="#17263c">Earlier bounded tests are not live acceptance of the current dependency&#45;upgraded tree.</text>
 </g>
 </g>
 </svg>

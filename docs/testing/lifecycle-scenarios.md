@@ -9,10 +9,12 @@ guest. No combined topology or generalized recovery guarantee is implied.
 For the networking goals behind these tests, see the
 [user-facing use cases](../use-cases/README.md). User goals and verification
 scenarios are separate; not every goal has complete live acceptance.
+The [terminology reference](terminology.md#legacy-operator-type-2-selectors)
+explains the retained legacy Operator selectors; they are not V2 deployment profiles.
 
 ## Secondary CNI and external Type-2
 
-The [shared-OVN topology](../uml/multinode-secondary-external-domains.svg)
+The [OVN secondary-networking topology](../uml/multinode-secondary-external-domains.svg)
 explains secondary CNI traffic only along its solid Geneve path. Dashed
 external paths are separate fixtures, not a combined test. The
 [CNI sequence](../uml/evpn-cni-lifecycle-sequence.svg) illustrates endpoint
@@ -54,13 +56,16 @@ identity and uncertainty gates.
 
 ## Foreign-state witness
 
-There is no dedicated empty-switch sentinel diagram or built-in sentinel
-extension in the secondary-CNI runner. The [Testing Guide specification](../../TESTING_GUIDE.md#live-test-scenarios-and-expected-behavior)
-requires an independently owned empty OVN switch, its own cleanup receipt and
-UUID/name/external-IDs/ports comparisons through ADD/CHECK/DEL. Failure or
-ownership uncertainty must stop cleanup, not delete by a matching name.
-Existing primary-CNI preservation checks are not that witness.
-Historical external-fabric witnesses cover different resources and scenarios;
+The secondary-CNI runner now creates an independently owned empty OVN switch
+with its own [witness receipt](../../tools/e2e/foreign_witness.py).
+It compares UUID/name/external-IDs/ports through ADD/CHECK/DEL, separately
+from primary-CNI preservation. Owner cleanup conditions the exact UUID's
+destruction on its full expected state in a single NBDB transaction.
+Failure or ownership uncertainty stops that cleanup, rather than deleting by
+a matching name. `foreign-switch-*.json` contains the separate observations.
+Live qualification must retain these records on the final commit in both
+independent environments; offline tests do not prove a real switch lifecycle.
+Earlier external-fabric witnesses cover different resources and scenarios;
 they do not fill this operational gap.
 
 ## Root CNI transport
@@ -83,12 +88,12 @@ the existing CNI lifecycle diagram proves caller authentication.
 ## Multi-worker and multi-VTEP
 
 The [Attempt 8 diagram](../uml/operator-inventory-type2-two-worker.svg)
-is historical, shared-OVN and inventory-gated. Its cited forwarding does
+records an inventory-gated fixture in the OVN domain. Its cited forwarding does
 not assert worker-to-worker packets, restart, withdrawal or recovery.
 The [external-fabric topology](../uml/external-evpn-fabric.svg) is proposed;
 it is not acceptance of that combined topology. Use the
 [two-worker validation procedure](../../deploy/operator/examples/two-worker/VALIDATION.md),
-[historical external-fabric record](../internal/validation-history/external-evpn-fabric.md), and separate
+[external-fabric engineering record](../internal/validation-history/external-evpn-fabric.md), and separate
 [Remote2 restart procedure](../../tools/e2e/remote2/README.md#bounded-live-r3-runner)
 without merging their scopes. Independent OVN domains and generalized
 multi-VTEP lifecycle remain unqualified.
@@ -104,14 +109,75 @@ plus API-error negatives in
 The [detailed contract](../architecture/cni-endpoint-continuity.md#recovery-and-acknowledgements)
 specifies exact DB cleanup and the orphan path's host-veth no-delete rule.
 
-**Operational fixture gap:** there is no dedicated missed-DEL/Kubernetes
-API-outage case in the scoped Operator profiles. Their NBDB/OVSDB pauses
-are database-observation outages, not Kubernetes API failure. Separate
-failure injections, independently confirmed original Pod retirement,
-exact active receipts, journal comparisons and foreign-survivor observations
-are required by the Testing Guide. API errors never authorize withdrawal
-or cleanup. This diagram documents implemented behavior and incomplete
-qualification, not a recovered live result or a new ready-to-run procedure.
+The opt-in [lifecycle gap runner](../../tools/e2e/cni_lifecycle_gaps.py)
+executes these as separate disposable labs, not as aliases for the scoped
+Operator profiles' NBDB/OVSDB pauses:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tools/e2e \
+  python3 tools/e2e/cni_lifecycle_gaps.py \
+    --confirm-disposable-host \
+    --continuity-ctr "$HOME/evpn-trust/ctr" \
+    --continuity-ctr-sha256 "$CTR_SHA256" \
+    --case missed-del
+# Repeat in a clean lab with --case api-outage.
+```
+
+Both require the same verified source/OVN receipt and pinned tools as the
+authenticated secondary-CNI fixture. Each first exercises normal
+authenticated agent restart. `missed-del` arms only the original Pod A's
+captured sandbox/UID in the pre-attested wrapper, records the withheld DEL,
+independently confirms Pod absence and waits for the exact journal tombstone.
+It requires owned NB/OVS rows and the host link to be absent without issuing
+host-link deletion. An `orphan_host_unresolved` outcome fails this acceptance
+case; it must not be hidden or forcibly cleared. Pod B's exact rows and the
+independently owned switch must survive. Pod A is then recreated with a new
+UID so its ordinary final DEL is independently checked as well.
+
+`api-outage` places a run-marked OUTPUT rejection rule only in worker A's
+host-network namespace for the observed API endpoint. CHECK must fail with
+an API transport error while host-side observation remains available.
+This includes the standard HTTP-client timeout while awaiting API headers,
+but never an authorization rejection or a generic CNI readiness error.
+The fixture checks journal identities, endpoint set, ownership receipts,
+exact NB/OVS rows and the independent switch, removes only that exact rule,
+and requires successful CHECK and bidirectional traffic after recovery.
+It does **not** attest Type-2 withdrawal behavior.
+
+The inventory two-worker scenario's opt-in `H054` suite independently runs
+[an API-outage subcase](../../tools/e2e/inventory_api_outage.py) before its
+authorization/security injections. With both real GoBGP advertisements present
+at the external FRR neighbor, it blocks worker A's observed API endpoint and
+requires an actual CNI CHECK transport failure. Three observations over at
+least 15 seconds must retain both workers' exact FRR Type-2 paths, acknowledged
+UUIDs, durable export and CNI receipts, DB rows and imported foreign endpoint.
+An independent switch witness must survive as well. After exact rule removal,
+CHECK, external VXLAN traffic and cross-worker Geneve traffic are checked again
+with packet captures and OVS counters. `inventory-api-outage.json` and the
+`API-recovered-*` artifacts are required in the H054 evidence manifest.
+For inventory forwarding, the local endpoint's OVS flow count is recorded as
+diagnostic evidence: its absence alone is not a failure. The imported remote
+endpoint flow, advancing remote-flow and VXLAN tunnel counters, and attributed
+packet observations remain required; no particular internal OVN pipeline
+representation is prescribed.
+The injection's exact-rule cleanup result is retained even if a proof assertion
+fails; cleanup success does not turn that failed assertion into a passing case.
+Client-go's local rate-limiter refusal when its wait exceeds the request
+deadline is likewise an unavailable observation: it blocks mutation without
+withdrawing routes or changing the durable trust grant. Other rate-limit,
+authorization and integrity errors are not treated as this deadline case.
+Later identity injections require a new durable `FENCED` denial, not merely
+the earlier `Security` flag retained after an authorized recovery.
+The pinned GoBGP shutdown response (`Unknown: server stopped`) is an
+availability observation only with independent kernel-bound peer attestation
+or verified peer-exit evidence. Other `Unknown` errors and identity failures
+remain security failures; the response text alone never authorizes recovery.
+Use the inventory procedure's pinned ctr/GoBGP inputs and explicit source
+provenance, with `--inventory-gap-cases H054` (or the full gap-case set).
+
+These are bounded observations, not generalized API/service-availability
+guarantees. Each case must satisfy the final-commit two-environment baseline
+gate; executable assertions or earlier runs alone do not close it.
 
 ## Direct OVSDB maintenance
 

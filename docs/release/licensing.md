@@ -70,7 +70,7 @@ Check the exact inputs and distribution requirements when packaging binaries.
 | `github.com/containernetworking/cni` | `v1.3.0` | Apache-2.0 (`LICENSE`) |
 | `github.com/go-logr/logr` | `v1.4.3` | Apache-2.0 (`LICENSE`) |
 | `github.com/google/uuid` | `v1.6.0` | BSD-3-Clause (`LICENSE`) |
-| `github.com/osrg/gobgp/v4` | `v4.7.0` | Apache-2.0 (`LICENSE`) |
+| `github.com/osrg/gobgp/v4` | `v4.12.0` | Apache-2.0 (`LICENSE`) |
 | `github.com/ovn-kubernetes/libovsdb` | `v0.8.2-0.20260302130604-c07ce22366ac` | Apache-2.0 (`LICENSE`); attribution in `NOTICE` |
 | `github.com/ovn-kubernetes/ovn-kubernetes/go-controller` | `v0.0.0-20260501210012-834f7acbb6e0` | Apache-2.0 (`LICENSE`) |
 | `github.com/vishvananda/netlink` | `v1.3.2-0.20260320193013-72a8cd7e0a73` | Apache-2.0 (`LICENSE`) |

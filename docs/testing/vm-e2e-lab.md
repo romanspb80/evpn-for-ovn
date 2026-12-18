@@ -1,7 +1,7 @@
 # Disposable VM E2E laboratory
 
 This is an experimental workflow for the Operator-managed two-worker
-shared-OVN CNI and inventory-gated Type-2 tests. Use a disposable VM: Docker
+OVN secondary-CNI and inventory-gated Type-2 tests. Use a disposable VM: Docker
 containers alone share the host kernel and are not an equivalent isolation
 boundary. The existing runner creates privileged containers and networking.
 Never use a production host, cluster, shared Docker daemon, pool or network.
@@ -23,18 +23,24 @@ not proof of Linux FDB programming or packet forwarding.
 Linux physical host: libvirt + QEMU/KVM
   dedicated NAT + dedicated storage pool
   +-- disposable Ubuntu VM (guest kernel, Docker)
-      +-- kind control plane: Operator, shared OVN NB/SB
+      +-- kind control plane: Operator, common OVN NB/SB
       +-- kind worker A: Multus, OVS, ovn-controller, Node-Agent, journal A
       +-- kind worker B: Multus, OVS, ovn-controller, Node-Agent, journal B
           Node-Agents are managed by the Operator DaemonSet
           secondary CNI net1 <---- Geneve ----> secondary CNI net1
 ```
 
+For the three Test Suite V2 deployment profiles, use the separate
+[profile execution and infrastructure guide](v2-profile-execution.md#guest-sizing-and-disk-accounting).
+Its D40 runtime disk floor and Kubernetes start floor apply to V2; the
+legacy workflow resource defaults below are not sufficient evidence of V2
+readiness.
+
 ## Host prerequisites
 
 Use an x86-64 Linux host with KVM enabled and accessible `/dev/kvm`, QEMU,
 libvirt system daemon and CLI, Vagrant and `vagrant-libvirt`, Python 3, Git,
-tar and Docker to export the pinned OVN image. A working libvirt system
+curl, tar and Docker to export the pinned OVN image. A working libvirt system
 connection, permissions to manage its resources, and guest outbound access
 to package and pinned tool sources are required. Guest is
 `generic/ubuntu2204` version 4.3.12, libvirt provider. The helper defaults
@@ -67,43 +73,127 @@ vagrant plugin list
 docker info
 ```
 
-An administrator must obtain the exact box through a trusted channel, verify
-its SHA256 against an independently trusted publisher/administrator pin, and
-install that exact verified file as `generic/ubuntu2204` version `4.3.12`
-for libvirt. Vagrant box metadata can specify a local `file://` URL and a
-`sha256` checksum; verify the installed version with `vagrant box list`.
-Do not treat a version label or HTTPS alone as an integrity pin. If no trusted
-box hash is available, provisioning is **BLOCKED**. Guest package signatures
-and checksums for Kind, kubectl, Go and Containerlab are enforced by the
-existing `deploy/containerlab/vagrant-secondary/provision.sh`.
-
-The cached `box.img` is pinned by the VM manager to
-`65db5e4be7ca68a84fe29d3f356f2189bb4b8a43116c358d764a126d80f90ae4`.
-The original `.box` archive is not retained in the Vagrant cache; if the cache
-is missing or its disk fingerprint changes, reacquire the exact 4.3.12 libvirt
-box and re-verify its publisher SHA256 before importing it.
-
-For an already downloaded file and an independently verified pin, one way to
-import it is to create local Vagrant metadata. Use absolute paths without
-spaces for this example and replace both placeholders:
+The box is a prebuilt Ubuntu VM image from the `generic/ubuntu2204`
+Vagrant Cloud publisher, not a separately maintained project image. Recreate
+the dedicated Vagrant cache from the versioned download and the archive SHA-256
+pin recorded in `tools/vm-e2e-lab.py`:
 
 ```sh
-BOX="/absolute/path/to/verified-ubuntu2204-libvirt.box"
-BOX_SHA256="ADMINISTRATOR_VERIFIED_64_DIGIT_SHA256"
-printf '%s  %s\n' "$BOX_SHA256" "$BOX" | sha256sum -c || { echo "box hash mismatch"; exit 1; }
-cat > /tmp/evpn-vagrant-box-metadata.json <<EOF
-{"name":"generic/ubuntu2204","versions":[{"version":"4.3.12","providers":[{"name":"libvirt","url":"file://$BOX","checksum_type":"sha256","checksum":"$BOX_SHA256"}]}]}
+(
+set -eu
+export VAGRANT_HOME="$HOME/.local/share/evpn-vm-lab/vagrant-home"
+vagrant plugin install vagrant-libvirt --plugin-version 0.12.2
+BOX="$(mktemp "${TMPDIR:-/tmp}/evpn-ubuntu2204.XXXXXX.box")"
+METADATA="$(mktemp "${TMPDIR:-/tmp}/evpn-box-metadata.XXXXXX.json")"
+trap 'rm -f "$BOX" "$METADATA"' EXIT
+BOX_SHA256="c6252ddb99513c8a4cfc729ea496d2d793e9f7e3eb68f47504b4fa955664a399"
+curl --fail --show-error --location \
+  'https://app.vagrantup.com/generic/boxes/ubuntu2204/versions/4.3.12/providers/libvirt/amd64/vagrant.box' \
+  -o "$BOX"
+printf '%s  %s\n' "$BOX_SHA256" "$BOX" | sha256sum -c
+cat > "$METADATA" <<EOF
+{"name":"generic/ubuntu2204","versions":[{"version":"4.3.12","providers":[{"name":"libvirt","architecture":"amd64","url":"file://$BOX","checksum_type":"sha256","checksum":"$BOX_SHA256"}]}]}
 EOF
-vagrant box add /tmp/evpn-vagrant-box-metadata.json --provider libvirt
+vagrant box add "$METADATA" --provider libvirt
 vagrant box list
+printf '%s  %s\n' \
+  '65db5e4be7ca68a84fe29d3f356f2189bb4b8a43116c358d764a126d80f90ae4' \
+  "$VAGRANT_HOME/boxes/generic-VAGRANTSLASH-ubuntu2204/4.3.12/amd64/libvirt/box.img" \
+  | sha256sum -c
+)
 ```
 
-The host must also have the exact local image
-`evpn4ovn/ovn-ovs:kind-26.09`, image ID
-`sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505`.
-Obtain it through an administrator-approved trusted channel; this repository
-does not supply a reproducible image build or a trusted public image download.
-Do not substitute a tag with a different ID.
+Stop if either checksum differs. The archive pin is a project-controlled
+integrity pin, not a publisher signature or independent proof of provenance;
+trusting it requires trusting this repository and its pin-update process.
+The VM manager also checks the cached disk fingerprint before creating a VM.
+If the download is unavailable, obtain the identical archive from a trusted
+mirror and verify the same pin. Guest package signatures and checksums for
+Kind, kubectl, Go and Containerlab are enforced by
+`deploy/containerlab/vagrant-secondary/provision.sh`.
+
+## Building OVN/OVS from source
+
+The source build uses OVS 4.0.0 with OVN 26.09.0.
+`deploy/kind/Dockerfile.ovn-ovs` pins the Debian base image, Debian package
+snapshot, upstream source commits and SHA-256 checksums. OVN is built against
+the OVS source revision referenced by its own upstream submodule, while the
+installed OVS binaries are built separately from the OVS 4.0.0 release.
+The Debian packages provide the compiler and runtime dependencies; OVN and OVS
+themselves are compiled from source, not installed from Debian packages.
+
+For E2E, build from a clean committed checkout and retain the generated
+private receipt outside the checkout. Use a fresh tag and a nonexistent receipt
+path. For example:
+
+```sh
+OVN_IMAGE=evpn4ovn/ovn-ovs:source-e2e
+OVN_RECEIPT="$HOME/evpn-ovn-image-provenance.json"
+python3 tools/e2e/build_ovn_image.py --reference "$OVN_IMAGE" \
+  --ovn-version 26.09.0 --receipt "$OVN_RECEIPT" --no-cache
+export EVPN_OVN_IMAGE="$OVN_IMAGE"
+export EVPN_OVN_IMAGE_ID="$(docker image inspect "$OVN_IMAGE" --format '{{.Id}}')"
+export EVPN_OVN_RECEIPT_PATH="$OVN_RECEIPT"
+```
+
+The receipt records the committed source archive hash, source revisions, version, build
+arguments, whether the no-cache build was requested, image reference and
+resulting Docker image ID. `--no-cache` rebuilds all Dockerfile layers and
+`--pull` checks the pinned base image at its registry; the build still requires
+network access to the pinned upstream archives, Go modules and Debian snapshot.
+Omit it for an ordinary cached build. The receipt is an unsigned
+local build record, not an independent attestation: its credibility depends on
+the builder and the integrity of the checkout and Docker daemon. An image ID
+only establishes identity, not how the image was built.
+When the VM manager or inventory fixture validates a receipt, it rejects
+missing or mismatched source pins, build arguments, base, snapshot, toolchain,
+and cache-mode metadata. This consistency check is not independent attestation.
+
+These are source builds, not byte-identical reconstructions of the
+earlier images. Independent no-cache builds currently produce different
+image IDs. The embedded `evpn_node_agent` and `evpn-cni` are compiled from the
+current build context with pinned Go 1.27.3, rather than copied from the old
+image. The OVN/OVS userspace tools still
+require a compatible Open vSwitch kernel module in the VM for kernel datapaths.
+The same builder can run inside an uploaded committed archive: it verifies
+the adjacent source receipt and exact extracted tree, freezes the original
+archive as Docker's input and checks its SHA-256 again. Git is not needed
+inside that guest tree. Builder-produced `--iidfile` identities are checked
+against the resulting tags before a receipt is issued; derived agent/app
+builds use the same handoff rather than trusting a later tag lookup alone.
+The [014F functional qualification](qualification-014f-results.md) exercised
+source-built inputs in the three selected V2 profiles, not every historical
+runner or arbitrary rebuilt image. Direct
+runner invocations accept the pair `EVPN_OVN_IMAGE` and `EVPN_OVN_IMAGE_ID`;
+both must be supplied together, and a mismatched ID is rejected. Without either
+variable, the previous tag and its fixed ID remain the default.
+Do not silently replace that pin or retag a different image to bypass it.
+`deploy/kind/Dockerfile.app` separately builds `ovn-nbctl` from the same
+OVN source and its pinned OVS submodule; its runtime uses the matching
+Debian base and package snapshot for library compatibility.
+
+The source-build paths of the CNI, Operator and Framework runners derive their
+agent/app images from the selected OVN **image ID**, not the previous local
+`cni-24b-base` or `app:kind` images. Required project executables are built from
+the current clean checkout. Operator fixtures explicitly set `spec.appImage`
+to their run-owned image; Framework app images copy their rebuilt
+`ovsdb_mgmt`. These separate legacy-runner replacement paths are not all covered by the
+accepted 014F profiles; qualification must match the selected runner and inputs.
+The explicitly selected pinned-agent CNI mode remains a legacy
+compatibility path, not clean-room acceptance.
+
+Source-build fixtures require the matching OVN build receipt, from
+`EVPN_OVN_RECEIPT_PATH` (default
+`$HOME/evpn-ovn-image-provenance.json`). If supplied,
+`EVPN_OVN_RECEIPT_SHA256` must match. A build from another project commit is
+rejected. `source-build-provenance.json` retains the validated local record;
+`derived-image-*.json` records the generated context file hashes, Dockerfile,
+runtime base ID and derived image identity. A Git checkout must be clean;
+an extracted tree must match its committed source archive and receipt,
+including file contents and executable bits. Keep evidence outside the source
+tree. These records are unsigned and depend on the trusted local builder.
+Runners read `source-head.txt` and `source-status.txt` from that verified
+record instead of requiring a `.git` directory inside an uploaded archive.
 
 ## Prepare isolated libvirt resources
 
@@ -114,7 +204,7 @@ route, network, VPN or libvirt network. The wrapper checks that the selected
 network is active, NAT, private /24 and not attached to any existing VM, and
 that the pool is active and empty; it cannot establish that the
 administrator-selected network is safe for the surrounding infrastructure.
-It refuses its historical lab defaults and ignores Vagrant environment
+It refuses its previous lab defaults and ignores Vagrant environment
 overrides that redirect its working directory, state directory or
 Vagrantfile.
 Review host routes and every network's `virsh net-dumpxml` before creation.
@@ -167,9 +257,30 @@ python3 tools/vm-e2e-lab.py --directory "$LAB" create --pool "$POOL" --network "
 python3 tools/vm-e2e-lab.py --directory "$LAB" status
 ```
 
-Install the independently verified Vagrant box into this dedicated
-`VAGRANT_HOME` before creating the lab; the VM manager rejects a missing or
+Install the pinned Vagrant box into this dedicated `VAGRANT_HOME` before
+creating the lab; the VM manager rejects a missing or
 changed cached disk. Do not copy a maintainer's private Vagrant path.
+This dedicated path is also the helper's default; it does not fall back to
+the shared `$HOME/.vagrant.d`. New lab receipts persist `vagrantHome` and
+reject a conflicting later `VAGRANT_HOME`. Before invoking Vagrant, the CLI
+checks ownership, rejects a symlink or world-writable home and performs
+an actual write probe. It does not change permissions or elevate privileges.
+Copilot's sandbox must separately allow this directory, the lab state and
+the intended libvirt operations; preflight cannot override sandbox policy.
+
+The managed `run` action retains private `orchestration/run-*.log` and
+`run-*.json` files in the host lab directory. Its shell envelope records
+the actual guest exit separately from Vagrant's process exit. Both must be
+zero and exactly one matching receipt must be present for orchestration
+PASS. Disagreement or a missing/duplicated receipt fails closed; a runner's
+PASS marker or `result.json` never overrides a nonzero Vagrant exit.
+These diagnostics do not themselves identify the cause of an earlier
+unrecorded disagreement.
+The collector includes the standard `/tmp` roots for secondary CNI,
+Operator lifecycle/Type-2, legacy CNI and Framework Netlink runs. For custom
+paths and Framework OVSDB's normally home-based evidence, set their evidence
+root beneath a dedicated `/tmp/evpn-vm-run-*` directory before execution;
+the collector does not traverse arbitrary home directories.
 
 `create` boots and provisions the VM. `start` later resumes a stopped VM; it
 does not reprovision. Resource overrides are `--cpus`, `--memory-mb` and
@@ -191,14 +302,22 @@ test -z "$(git status --porcelain --untracked-files=all)"
 SOURCE_COMMIT="$(git rev-parse HEAD)"
 git archive --format=tar "$SOURCE_COMMIT" > /tmp/evpn-vm-source.tar
 sha256sum /tmp/evpn-vm-source.tar
-test "$(docker image inspect evpn4ovn/ovn-ovs:kind-26.09 --format '{{.Id}}')" = \
-  'sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505'
-docker save evpn4ovn/ovn-ovs:kind-26.09 -o /tmp/evpn-vm-ovn.tar
+test "$(docker image inspect "$EVPN_OVN_IMAGE" --format '{{.Id}}')" = "$EVPN_OVN_IMAGE_ID"
+docker save "$EVPN_OVN_IMAGE" -o /tmp/evpn-vm-ovn.tar
 python3 tools/vm-e2e-lab.py --directory "$LAB" source --archive /tmp/evpn-vm-source.tar
-python3 tools/vm-e2e-lab.py --directory "$LAB" image --archive /tmp/evpn-vm-ovn.tar
+python3 tools/vm-e2e-lab.py --directory "$LAB" image --archive /tmp/evpn-vm-ovn.tar \
+  --ovn-receipt "$OVN_RECEIPT"
 ```
 
-The `image` action loads the archive, then pulls and verifies the exact pinned
+The OVN receipt must describe the same source commit and archive as the
+uploaded source. The helper checks the reference and ID on the host and again
+after `docker load` in the guest; the guest checks the ID and receipt digest
+again before running. The receipt and observed base image identity are recorded
+with inventory evidence. This verifies consistency, not an independently
+authenticated build. For the previous image workflow, omit `--ovn-receipt`
+and load the previous image with its fixed ID.
+
+The `image` action then pulls and verifies the exact pinned
 k8gobgp registry digest and expected config ID. Docker archive load alone does
 not restore `RepoDigest` aliases. The helper refuses to continue when the exact
 registry digest or expected image identity is unavailable; do not substitute a
@@ -252,9 +371,10 @@ and CRI connectivity. Do not copy runtime observations or generated trust
 configuration between nodes. The stable node identity is distinct from
 boot/process identities, which are observed again after restart. A changed
 binary or unexpected identity must fail closed; never silently repin.
-For the legacy continuity scenario, there is no repository-provided source and
-independently verified pin for this binary: that scenario is **BLOCKED** until
-an administrator supplies one.
+The inventory procedure below records the `ctr` hash extracted from the pinned
+Kind image used in the tested environment. This repository-controlled pin is
+not independent proof of the binary's origin; an administrator must approve
+the image and pin before using it for continuity.
 The existing runtime contract is documented in
 [runtime dependencies](../architecture/runtime-dependencies.md).
 The fixture derives other executable hashes from each newly created worker;
@@ -272,7 +392,9 @@ each binary from the exact image and record its SHA256:
 
 ```sh
 KIND_IMAGE='kindest/node:v1.32.3@sha256:b36e76b4ad37b88539ce5e07425f77b29f73a8eaaebf3f1a8bc9c764401d118c'
-GOBGP_IMAGE='ghcr.io/purelb/k8gobgp:0.2.8'
+GOBGP_IMAGE='ghcr.io/purelb/k8gobgp@sha256:55da7e8c3d09fef10fc819203904acb84e43bce1011dde66031dad501e1185de'
+docker pull "$KIND_IMAGE"
+docker pull "$GOBGP_IMAGE"
 test "$(docker image inspect "$KIND_IMAGE" --format '{{.Id}}')" = \
   'sha256:2fd45711f98975a41fd31c0915b7772b482e5004e061f7086e80f1ae14d26c95'
 test "$(docker image inspect "$GOBGP_IMAGE" --format '{{.Id}}')" = \
@@ -286,7 +408,11 @@ docker cp "$GOBGP_CID:/usr/local/bin/gobgpd" /tmp/evpn-inventory-gobgpd
 test "$(docker inspect --format '{{index .Config.Labels "evpn.e2e.owner"}}' "$GOBGP_CID")" = inventory-input
 docker rm "$GOBGP_CID"
 chmod 0755 /tmp/evpn-inventory-ctr /tmp/evpn-inventory-gobgpd
-sha256sum /tmp/evpn-inventory-ctr /tmp/evpn-inventory-gobgpd
+printf '%s  %s\n' \
+  '304216c90562dc1c0e2a6a458cab62e13a90a7a2614a52bfa6ce171b689e54fa' \
+  /tmp/evpn-inventory-ctr \
+  'cb1db57e29555aef67a5d6c0bdfb7809243fffc7a8a201a55aeb93a57722a15f' \
+  /tmp/evpn-inventory-gobgpd | sha256sum -c
 ```
 
 Use unique temporary container names and remove only the exact container IDs
@@ -306,8 +432,8 @@ After creating a fresh dedicated pool/network and VM, transferring the source
 archive and verified OVN image as in Quick start, run:
 
 ```sh
-CTR_SHA256="$(sha256sum /tmp/evpn-inventory-ctr | cut -d' ' -f1)"
-GOBGPD_SHA256="$(sha256sum /tmp/evpn-inventory-gobgpd | cut -d' ' -f1)"
+CTR_SHA256=304216c90562dc1c0e2a6a458cab62e13a90a7a2614a52bfa6ce171b689e54fa
+GOBGPD_SHA256=cb1db57e29555aef67a5d6c0bdfb7809243fffc7a8a201a55aeb93a57722a15f
 python3 tools/vm-e2e-lab.py --directory "$LAB" ctr \
   --file /tmp/evpn-inventory-ctr --sha256 "$CTR_SHA256"
 python3 tools/vm-e2e-lab.py --directory "$LAB" gobgpd \
@@ -333,9 +459,46 @@ evidence and must advance. The manifest hashes a fixed artifact allowlist; a
 separate `inventory-evidence-manifest.sha256` hashes the completed manifest
 without creating a circular artifact hash.
 
+For the Type-2 known-MAC/IP external VTEP scenario, the Linux VXLAN bridge
+port must use `neigh_suppress on`. The Kubernetes FRR fixture sets this on
+`vxlan1000` and verifies readback; use the corresponding setting on an
+external EVPN VTEP which implements ARP/ND suppression through its control
+plane. The setting is not a static neighbor or FDB seed. In historical Kubernetes Multi-VTEP R9 the
+external workload's ARP requests remained unanswered even though Zebra
+installed both workers' MAC/IP bindings. R10 enabled neighbor suppression
+without changing those bindings and all six unseeded ICMP directions passed.
+This observation is scoped to the tested IPv4 endpoints and does not claim
+Type-3/BUM replication, IPv6 ND qualification, or formal V2 acceptance.
+
+For `H052`, the accepted transport criterion is native Geneve between OVN
+workers and VXLAN VNI 1000 for the external EVPN path. The fixture requires
+identified bidirectional workload packets on both worker interfaces and Geneve
+underlays, matching the independently observed OVN tunnel key and worker VTEPs,
+as well as the separate external VXLAN packet proof. It records
+`acceptanceCriterion=native-ovn-geneve-external-evpn-vxlan` and links the external
+packet evidence. Missing or mismatched captures still fail. Earlier
+`OBSERVED_GENEVE_SPEC_DISCREPANCY` results are not retroactively converted into
+passes; the clarified criterion must pass in both final-commit clean rooms.
+
 ## Evidence and interpretation
 
 ### Acceptance gap overlays
+
+Kind image transfer retains missing-image CRI observations and allows at most
+30 inspection attempts for CRI visibility after the verified archive import.
+Every node must still report the exact config ID; mismatched identities and
+other inspection failures are not retried. Remote2 R3 witnesses similarly
+wait for committed journals within the existing bounded wait, preserving
+each pending observation separately. A persistent pending intent cannot pass.
+The OVSDB speaker-replacement witness accepts either explicit continuity-loss
+fence (`no writes` or `restart/resync required`) while requiring unchanged
+acknowledged UUIDs and original process evidence plus `OwnershipUnverified`.
+
+OVSDB gap packet checks allow up to 30 seconds for asynchronous Interface
+statistics publication. Every re-observation is preserved separately from the
+original snapshot. Acceptance still requires the same exact owned tunnel,
+monotonic individual counters and a positive packet and byte delta; unchanged
+statistics, a reset or a replacement cannot pass.
 
 Keep acceptance-gap evidence separate from previous attempts. Record the exact
 production commit, original archive hash and every test-only overlay; compare
@@ -358,6 +521,24 @@ root contains uniquely named attempts. Native gaps cover IPv4/IPv6 export and
 withdrawal plus an actual SBDB process pause/recovery. OVSDB gaps separately
 exercise importer/speaker restart safety, peer outage and foreign ownership
 conflicts; native-backend evidence does not establish those assertions.
+After M011 replaces the actual GoBGP provider process, the local exporter must
+first retain its exact old UUIDs in a no-write continuity fence. The fixture
+then explicitly restarts that exporter and requires fresh, independently
+attested provider identity, new acknowledged UUIDs and both local routes at
+GoBGP and FRR. This is controlled re-attestation, not automatic recovery across
+speaker incarnations. Gap metadata uses the verified source-archive record,
+so an uploaded archive does not require fabricated Git metadata.
+
+The maintenance OVSDB fixture runs its OVS/OVN runtime in the worker's host
+network namespace, where the endpoint provisioner creates its Linux veths.
+A shared OVSDB socket alone does not make interfaces in another network
+namespace visible to `ovs-vswitchd`.
+
+The OVSDB profile's initial non-mutating management RPC waits for transport
+readiness within its existing two-minute deadline, including Service endpoint
+propagation. It does not retry provisioning mutations. Establish O14 repeatability
+with two consecutive successful attempts under the same evidence root in each
+clean-room environment; the first successful attempt alone leaves O14 unproven.
 
 `TestRemoteType2GapNegatives_Live` requires the existing disposable read-only
 importer fixture, `EVPN_IMPORT_LIVE=disposable`, `EVPN_GAP_CLOSURE=1`,
@@ -396,6 +577,12 @@ diagnostics, node/OVN/OVS observations, CNI and Geneve evidence, and
 continuity-stage and journal observations where reached. A status of PASS
 means the invoked runner exited successfully; inspect its detailed evidence
 for individual assertions and any `FOREIGN_WITNESS_NOT_AVAILABLE` result.
+The isolated secondary CNI, Geneve and shell-based Operator, CNI and Framework
+fixtures save the selected OVN image to a private temporary archive, check its
+config digest and tag before loading, and record the CRI image ID on each Kind
+node in `ovn-kind-image-identity.json`. This checks the transfer; it does not
+attest the image build, verify the other images, or prevent subsequent
+mutation of a node's image store.
 If an inventory workload capture fails to reach its listening state,
 `inventory-capture-startup-failure.json` records the command, elapsed time,
 captured startup/trailing stderr, and process exit status; it is setup evidence,
@@ -410,10 +597,33 @@ SKIP means intentionally skipped; NOT RUN means no invocation occurred.
 Preflight failures can occur before a status file exists and are not PASS.
 Read `failure.json` and the scenario log for the first failure.
 
+The EVPN runtimes validate the NB tables they use against the server's actual
+schema. To check a candidate image's schema before a live run, extract its
+`/usr/share/ovn/ovn-nb.ovsschema` to a local file and run
+`EVPN_TEST_OVN_NB_SCHEMA=/path/to/ovn-nb.ovsschema go test ./services/ovsdb_mgmt/ovnnb`.
+This compatibility check does not replace a live E2E run.
+
 Collected archives and guest evidence can contain credentials, Pod data,
 configuration and packet captures. They are private (output mode 0600), not
 automatically redacted, and must be inspected and sanitized before sharing.
 Collection includes all matching run directories in this disposable guest.
+Containerlab may retain root-owned private directories in an attempt. Do not
+change their ownership or make them readable to other users for routine result
+inspection: read the run's `result.json` or status files as `vagrant` instead.
+Use the VM manager's `collect` action for the complete private archive. It
+propagates collection failures and checks the archive before retaining it;
+an inaccessible or incomplete collection is not evidence of a passing run.
+For an Operator Type-2 attempt placed under `/tmp/evpn-vm-run-*/attempts`,
+inspect only its unprivileged result file from the host without traversing
+Containerlab's private directories:
+
+```sh
+python3 tools/vm-e2e-lab.py --directory "$HOME/evpn-vm-lab" summary \
+  --result /tmp/evpn-vm-run-RUN/attempts/attempt-ID/result.json
+```
+
+Replace the example paths with the actual lab and attempt paths. This summary
+is not a substitute for the complete archive and packet-level evidence.
 
 ## Reruns, troubleshooting and cleanup
 

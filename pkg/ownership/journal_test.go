@@ -432,3 +432,38 @@ func TestJournalRejectsUnsafePathAndDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateFalseFailsClosedOnMissingLock(t *testing.T) {
+	requireRoot(t)
+	dir := filepath.Join(t.TempDir(), "state")
+
+	// Create and initialize a journal with create=true
+	j, err := Open(dir, testDomain(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.Close()
+
+	// Remove only the lock file, leaving the journal intact
+	lockPath := filepath.Join(dir, lockName)
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify that create=false fails closed (does not auto-create lock)
+	reopened, err := Open(dir, testDomain(), false)
+	if reopened != nil {
+		reopened.Close()
+		t.Fatal("create=false with missing lock file should fail closed, but succeeded")
+	}
+	if !errors.Is(err, ErrBlocked) {
+		t.Fatalf("create=false with missing lock file should return ErrBlocked, got: %v", err)
+	}
+
+	// Verify that the lock file was NOT auto-created
+	if _, err := os.Stat(lockPath); err == nil {
+		t.Fatal("create=false should not auto-create lock file on ENOENT")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected error checking lock file: %v", err)
+	}
+}

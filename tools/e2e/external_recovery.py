@@ -1,4 +1,9 @@
-"""Bounded isolation/recovery acceptance on the existing three-domain fixture."""
+"""Historical bounded isolation and recovery on the external EVPN fabric fixture.
+
+A/B identify local chassis in this fixture; R1/R2 identify external peers.
+Case IDs retain the original evidence contract, not V2 profile labels.
+See docs/testing/terminology.md.
+"""
 
 import copy
 import hashlib

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -55,6 +56,7 @@ type unixSpeakerContinuity struct {
 	fd          int
 	bound       bool
 	evidence    SpeakerProcessEvidence
+	executable  speakerExecutablePin
 	attestor    speakerAttestor
 	closed      bool
 	dialFailure error
@@ -97,7 +99,7 @@ func (s *unixSpeakerContinuity) Check(ctx context.Context) error {
 	if s.attestor == nil {
 		return fmt.Errorf("provider attestation configuration required")
 	}
-	process, err := readSpeakerProcess(s.evidence.PID, s.evidence.UID)
+	process, pin, err := readSpeakerProcessWithPin(s.evidence.PID, s.evidence.UID, &s.executable)
 	if err != nil {
 		return speakerProcessFailure(err, s.evidence.PID, s.fd)
 	}
@@ -106,6 +108,9 @@ func (s *unixSpeakerContinuity) Check(ctx context.Context) error {
 	if !sameSpeakerProcessEvidence(process, s.evidence) {
 		return fmt.Errorf("speaker process identity changed")
 	}
+	// Same digest from a different file identity (for example an identical
+	// replacement) re-pins the file so later checks stay cheap.
+	s.executable = pin
 	identity, err := s.attestor.attest(ctx, process)
 	if err != nil {
 		return speakerProcessFailure(err, s.evidence.PID, s.fd)
@@ -114,7 +119,7 @@ func (s *unixSpeakerContinuity) Check(ctx context.Context) error {
 		!standaloneEvidenceEqual(identity.Standalone, s.evidence.Standalone) {
 		return fmt.Errorf("speaker workload identity changed")
 	}
-	after, err := readSpeakerProcess(s.evidence.PID, s.evidence.UID)
+	after, pin, err := readSpeakerProcessWithPin(s.evidence.PID, s.evidence.UID, &s.executable)
 	if err != nil {
 		return speakerProcessFailure(err, s.evidence.PID, s.fd)
 	}
@@ -123,6 +128,7 @@ func (s *unixSpeakerContinuity) Check(ctx context.Context) error {
 	if !sameSpeakerProcessEvidence(after, s.evidence) {
 		return fmt.Errorf("speaker changed during provider attestation")
 	}
+	s.executable = pin
 	return s.checkLocked()
 }
 
@@ -244,7 +250,7 @@ func (s *unixSpeakerContinuity) bind(ctx context.Context, c *net.UnixConn) error
 	if s.bound && cred.Pid != s.evidence.PID {
 		return fmt.Errorf("gRPC peer changed from pinned speaker process")
 	}
-	evidence, err := readSpeakerProcess(cred.Pid, cred.Uid)
+	evidence, pin, err := readSpeakerProcessWithPin(cred.Pid, cred.Uid, nil)
 	if err != nil {
 		return speakerProcessFailure(err, cred.Pid, fd)
 	}
@@ -257,7 +263,7 @@ func (s *unixSpeakerContinuity) bind(ctx context.Context, c *net.UnixConn) error
 		standalone := identity.Standalone
 		evidence.Standalone = &standalone
 	}
-	after, err := readSpeakerProcess(cred.Pid, cred.Uid)
+	after, _, err := readSpeakerProcessWithPin(cred.Pid, cred.Uid, &pin)
 	if err != nil {
 		return speakerProcessFailure(err, cred.Pid, fd)
 	}
@@ -282,7 +288,7 @@ func (s *unixSpeakerContinuity) bind(ctx context.Context, c *net.UnixConn) error
 		}
 		return s.checkLocked()
 	}
-	s.fd, s.bound, s.evidence = fd, true, evidence
+	s.fd, s.bound, s.evidence, s.executable = fd, true, evidence, pin
 	fd = -1
 	return nil
 }
@@ -330,21 +336,102 @@ func validateSpeakerPeerCredentials(cred *unix.Ucred) error {
 }
 
 func readSpeakerProcess(pid int32, uid uint32) (SpeakerProcessEvidence, error) {
+	evidence, _, err := readSpeakerProcessWithPin(pid, uid, nil)
+	return evidence, err
+}
+
+// speakerExecutableSettle is the minimum age of an executable's newest
+// mtime/ctime before its stat identity may stand in for a content digest.
+// Younger files could still change within the timestamp granularity.
+var speakerExecutableSettle = 2 * time.Second
+
+// speakerExecutableFile identifies the exact file image behind /proc/PID/exe.
+type speakerExecutableFile struct {
+	Dev, Ino                                 uint64
+	Size                                     int64
+	MtimeSec, MtimeNsec, CtimeSec, CtimeNsec int64
+}
+
+func newSpeakerExecutableFile(st *unix.Stat_t) speakerExecutableFile {
+	return speakerExecutableFile{
+		Dev: uint64(st.Dev), Ino: uint64(st.Ino), Size: st.Size,
+		MtimeSec: int64(st.Mtim.Sec), MtimeNsec: int64(st.Mtim.Nsec),
+		CtimeSec: int64(st.Ctim.Sec), CtimeNsec: int64(st.Ctim.Nsec),
+	}
+}
+
+// speakerExecutablePin binds an executable digest to the file identity it was
+// computed from. The digest is reused only while /proc/PID/exe still resolves
+// to that identical, unmodified file; any exec transition, replacement or
+// in-place change falls back to hashing the actual current executable.
+type speakerExecutablePin struct {
+	sha256    string
+	file      speakerExecutableFile
+	cacheable bool
+}
+
+func newSpeakerExecutablePin(sha256 string, before, after *unix.Stat_t, hashStarted time.Time) speakerExecutablePin {
+	file := newSpeakerExecutableFile(before)
+	if file != newSpeakerExecutableFile(after) {
+		return speakerExecutablePin{sha256: sha256}
+	}
+	newest := time.Unix(file.MtimeSec, file.MtimeNsec)
+	if ctime := time.Unix(file.CtimeSec, file.CtimeNsec); ctime.After(newest) {
+		newest = ctime
+	}
+	return speakerExecutablePin{sha256: sha256, file: file, cacheable: hashStarted.Sub(newest) >= speakerExecutableSettle}
+}
+
+func (p *speakerExecutablePin) matches(st *unix.Stat_t) bool {
+	return p != nil && p.cacheable && p.sha256 != "" && newSpeakerExecutableFile(st) == p.file
+}
+
+func hashSpeakerExecutable(pid int32) (speakerExecutablePin, error) {
+	f, err := os.Open(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil {
+		return speakerExecutablePin{}, err
+	}
+	defer f.Close()
+	var before, after unix.Stat_t
+	if err := unix.Fstat(int(f.Fd()), &before); err != nil {
+		return speakerExecutablePin{}, err
+	}
+	started := time.Now()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return speakerExecutablePin{}, err
+	}
+	if err := unix.Fstat(int(f.Fd()), &after); err != nil {
+		return speakerExecutablePin{}, err
+	}
+	return newSpeakerExecutablePin(hex.EncodeToString(h.Sum(nil)), &before, &after, started), nil
+}
+
+// readSpeakerProcessWithPin reads current process evidence. A non-nil pin
+// supplies the executable digest only when stat of /proc/PID/exe, which follows
+// the actual running image, still matches the pinned file; otherwise the
+// current executable is hashed. The returned pin describes the digest returned.
+func readSpeakerProcessWithPin(pid int32, uid uint32, pin *speakerExecutablePin) (SpeakerProcessEvidence, speakerExecutablePin, error) {
+	var current unix.Stat_t
+	executable := speakerExecutablePin{}
+	if err := unix.Stat(fmt.Sprintf("/proc/%d/exe", pid), &current); err == nil && pin.matches(&current) {
+		executable = *pin
+	} else {
+		var err error
+		if executable, err = hashSpeakerExecutable(pid); err != nil {
+			return SpeakerProcessEvidence{}, speakerExecutablePin{}, err
+		}
+	}
+	evidence, err := readSpeakerProcessEvidence(pid, uid, executable.sha256)
+	return evidence, executable, err
+}
+
+func readSpeakerProcessEvidence(pid int32, uid uint32, executableSHA256 string) (SpeakerProcessEvidence, error) {
 	var none SpeakerProcessEvidence
 	proc := fmt.Sprintf("/proc/%d", pid)
 	exe, err := os.Readlink(proc + "/exe")
 	if err != nil {
 		return none, fmt.Errorf("read actual speaker executable: %w", err)
-	}
-	f, err := os.Open(proc + "/exe")
-	if err != nil {
-		return none, err
-	}
-	h := sha256.New()
-	_, err = io.Copy(h, f)
-	f.Close()
-	if err != nil {
-		return none, err
 	}
 	pidNamespace, err := os.Readlink(proc + "/ns/pid")
 	if err != nil {
@@ -413,7 +500,7 @@ func readSpeakerProcess(pid int32, uid uint32) (SpeakerProcessEvidence, error) {
 	return SpeakerProcessEvidence{
 		PID: pid, StartTicks: fields[19], BootID: strings.TrimSpace(string(boot)),
 		Executable: exe, UID: uid, PIDNamespace: pidNamespace,
-		ExecutableSHA256: hex.EncodeToString(h.Sum(nil)),
+		ExecutableSHA256: executableSHA256,
 	}, nil
 }
 

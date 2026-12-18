@@ -25,6 +25,9 @@ func WithdrawInventoryExports(ctx context.Context, runtime RuntimeOptions, opts 
 		opts.InventoryGate == nil || !opts.RequireLocalChassis || failure == nil {
 		return result, fmt.Errorf("inventory withdrawal requires the inventory-gated real-ovn-ovs/linux-veth runtime")
 	}
+	if inventoryObservationPreservesOwnership(failure) {
+		return result, fmt.Errorf("inventory observation unavailable; existing ownership retained: %w", failure)
+	}
 	cfg, err := LoadExporterConfig(opts.ConfigPath)
 	if err != nil {
 		return result, err

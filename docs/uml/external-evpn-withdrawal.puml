@@ -1,6 +1,6 @@
 @startuml
 title Withdrawal and ownership - PLANNED / NOT EXECUTED
-skinparam backgroundColor #FCFCFD
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 12
 skinparam defaultFontName DejaVu Sans

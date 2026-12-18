@@ -11,7 +11,7 @@ and Node-Agent retain endpoint/network and Type-2 runtime responsibilities.
 This page is ordinary Markdown suitable for a future MkDocs Material
 navigation tree; no website deployment is required.
 
-The [release scope](../release/v0.1.0.md) describes integration maturity and
+The [release scope](../release/publication-readiness.md) describes integration maturity and
 limitations. Experimental implementation does not establish general
 multi-worker lifecycle or production readiness.
 
@@ -237,10 +237,10 @@ There is no operator-managed multi-chassis OVN installation, node failover or st
 node migration. Treat changing the designated node as a disruptive lab
 reinstall, never as an OVN state migration.
 
-### Externally prepared shared OVN
+### Externally prepared OVN infrastructure
 
 The experimental `external-ovn` mode manages **only** the agent DaemonSet.
-Administrators must provide shared OVN NB/SB connectivity, a local OVS and
+Administrators must provide common OVN NB/SB connectivity, a local OVS and
 ovn-controller on each selected node, the local `/run/openvswitch/db.sock`,
 the CNI/Multus installation, and any required node-local configuration.
 Only the local OVS Unix endpoint is accepted. Shared endpoint values and
@@ -284,8 +284,10 @@ node UID and node name to agree.
 An administrator must still verify unique speaker and VTEP assignments across
 workers. The chassis check does not authenticate the remote Southbound server
 or prove the integrity of the local OVSDB; these are trusted deployment
-dependencies. These checks do not yet constitute a complete multi-worker
-Type-2 deployment.
+dependencies. These checks alone do not constitute a complete multi-worker Type-2
+deployment. The bounded Kubernetes Multi-VTEP profile subsequently passed
+[014F](../testing/qualification-014f-results.md); a general multi-worker
+operational support claim is outside that scope.
 
 An optional `spec.workerInventory` declares `clusterUID`, a positive `revision`
 and `workers` in the format below. The Operator binds its installation UID,
@@ -394,7 +396,7 @@ administrators may mutate publication and reservation resources. The current
 Operator ClusterRole permits ConfigMap create without resource-name restriction
 (Kubernetes RBAC cannot constrain create by name), and update/patch only for
 the inventory and reservation names, and delete only for the inventory name,
-across namespaces. Historical managed ConfigMaps with other names require
+across namespaces. Previously managed ConfigMaps with other names require
 administrator-granted permissions for their cleanup. Labels and the digest are not
 authentication. API readers, local OVS/OVN and independently attested speaker
 evidence remain separate trust requirements. The administrator-installed
@@ -414,7 +416,7 @@ edited file. After the Operator reconciles, inspect
 the gated DaemonSet for a clean install; this manual template workflow is not
 itself an accepted end-to-end procedure.
 
-For a clean installation, prepare the external shared NB/SB domain, local OVS
+For a clean installation, prepare the external OVN domain with common NB/SB, local OVS
 and OVN controllers, node-local GoBGP sockets and persistent journal directories
 first. Provision distinct speaker/router IDs, VTEPs and peers; place each
 worker's export, import, CNI-continuity and provider-attestation JSON in
@@ -522,7 +524,7 @@ authorized network/VNI mappings. An administrator provisions and peers each
 speaker with the external fabric; the Operator does not configure BGP peers.
 The exporter uses the existing local endpoint observations and the importer
 uses the existing policy-filtered RIB and owned Netlink path. Native OVN
-Geneve remains responsible for ordinary connectivity within the shared OVN
+Geneve remains responsible for ordinary connectivity within the OVN
 domain. The template does not synthesize a complete set of node-local JSON
 configurations or establish a supported deployment procedure; follow its
 [validation guide](../../deploy/operator/examples/two-worker/VALIDATION.md).
@@ -549,7 +551,7 @@ status and upgrade the CRD together with the operator; rolling back to an
 operator or schema unaware of the recorded mode is unsupported.
 
 General multi-node CNI lifecycle and restart/recovery remain outside the
-release guarantees. Shared-OVN Geneve is not evidence of independent OVN
+release guarantees. Native OVN Geneve is not evidence of independent OVN
 domains exchanging EVPN Type-2/VXLAN.
 
 Exporter config is loaded/reloaded by

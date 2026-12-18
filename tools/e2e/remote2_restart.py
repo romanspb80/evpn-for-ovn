@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Bounded R3 live restarts; not E1/E2 or full F2/F4/H1 acceptance."""
+"""Historical external GoBGP/Remote2 restart research (R3).
+
+Projector-only, speaker-only and combined restart are distinct from
+strict isolation, endpoint recreation, foreign preservation and final drain.
+See docs/testing/terminology.md.
+"""
 
 import argparse
 import hashlib
@@ -80,6 +85,18 @@ class Remote2Restarts(RecoveryBaseline):
         # GoBGP's JSON format uses the protobuf FSM enum (ESTABLISHED = 6).
         return peer["state"]["session_state"] == 6
 
+    def settled_journal(self, path, label):
+        journal = None
+        attempt = 0
+        def observe():
+            nonlocal journal, attempt
+            name = label if attempt == 0 else f"{label}-settle-{attempt}"
+            attempt += 1
+            journal = self.rread(path, name)
+            return journal["Record"]["Pending"] is None
+        self.wait(observe, label + ": global pending journal intent did not settle")
+        return journal
+
     def witness(self, label):
         status = self.status(label + "-status")
         for field, process in (("Projector", "projector"), ("Speaker", "speaker")):
@@ -89,8 +106,7 @@ class Remote2Restarts(RecoveryBaseline):
         result = {"observedAt": time.time(), "status": status, "journals": {},
                   "peer": json.loads(self.peer(label + "-peer"))}
         for path in ("lifecycle/journal.json", "export/journal.json", "import/receipts-v1/journal.json"):
-            journal = self.rread(path, label + "-" + path.replace("/", "-"))
-            require(journal["Record"]["Pending"] is None, label + ": global pending journal intent")
+            journal = self.settled_journal(path, label + "-" + path.replace("/", "-"))
             result["journals"][path] = journal
         result["metadata"] = self.r2("sh", "-ec",
             f"sha256sum {R_BASE}/remote2.json {R_BASE}/r2-speaker.json {R_BASE}/r2-gobgpd.yaml; "

@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "enableRemoteImport": true,
+  "installationUID": "7b2caa55-3f84-43ad-99e9-dcaad600a6ac",
+  "nodeUID": "46b08606-9b26-4098-90d7-02c14098122b",
+  "localChassis": "evpn-standalone-single-vtep-chassis",
+  "exporterConfigPath": "/run/evpn-node-agent/single-vtep/export.json",
+  "authorizationPolicyPath": "/run/evpn-node-agent/single-vtep/policy.json",
+  "authorizationFenceDirectory": "/run/evpn-node-agent/single-vtep/authorization-fence"
+}

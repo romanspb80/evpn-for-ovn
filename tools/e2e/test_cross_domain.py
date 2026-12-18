@@ -1,19 +1,107 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import re
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+import containerlab as lab
 from containerlab import LabError
 from cross_domain import (
     CASES, CrossDomain, assert_clean, assert_foreign, assert_policy_views, exact_withdrawal, other_rt_pattern,
-    require_reachable, strict_policy,
+    require_reachable, strict_policy, R4_CONTRACT_PATH, r4_contract_bytes,
+    expected_r4_contract,
 )
 
 
 class CrossDomainTests(unittest.TestCase):
+    def test_r4_contract_matches_executable_scope(self):
+        data = r4_contract_bytes(lab.ROOT)
+        self.assertEqual(json.loads(data), expected_r4_contract())
+        self.assertEqual(tuple(json.loads(data)["cases"]), CASES)
+
+    def test_r4_contract_rejects_missing_unsafe_or_changed_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / R4_CONTRACT_PATH
+            path.parent.mkdir(parents=True)
+            with self.assertRaises(LabError):
+                r4_contract_bytes(root)
+            for data in (b"{", b'{"schema": "x", "schema": "y"}',
+                         json.dumps({**expected_r4_contract(), "cases": []}).encode(),
+                         json.dumps({**expected_r4_contract(), "rejectOtherRTBeforeAllow": 1}).encode(),
+                         json.dumps({**expected_r4_contract(), "allowedRouteTargets": {"a": "1:1"}}).encode()):
+                path.write_bytes(data)
+                with self.assertRaises(LabError):
+                    r4_contract_bytes(root)
+            path.unlink()
+            target = root / "other.json"
+            target.write_bytes(r4_contract_bytes(lab.ROOT))
+            path.symlink_to(target)
+            with self.assertRaises(LabError):
+                r4_contract_bytes(root)
+
+    def test_r4_input_pins_include_contract_not_public_markdown(self):
+        original_root = lab.ROOT
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "source-tree"
+            evidence = Path(directory) / "evidence"
+            evidence.mkdir()
+            relative_paths = ("tools/e2e/cross_domain.py", "tools/e2e/test_cross_domain.py", R4_CONTRACT_PATH)
+            for relative in relative_paths:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((original_root / relative).read_bytes())
+            doc = root / "docs/testing/external-evpn-fabric.md"
+            doc.parent.mkdir(parents=True)
+            doc.write_text("editable user documentation")
+            fixture = CrossDomain(evidence, "unit")
+            inherited = {"go.mod": "inherited-source-pin"}
+            binaries = {"agent": "inherited-binary-pin"}
+
+            def parent_inputs(_self):
+                lab.write(evidence / "source-inputs.json", inherited)
+                lab.write(evidence / "build-inputs.json", {"sources": inherited, "binaries": binaries})
+
+            with patch.object(lab, "ROOT", root), patch("cross_domain.Remote2Restarts.inputs", autospec=True,
+                                                        side_effect=parent_inputs):
+                fixture.inputs()
+                first = json.loads((evidence / "source-inputs.json").read_text())
+                doc.write_text("revised public prose")
+                fixture.inputs()
+                self.assertEqual(json.loads((evidence / "source-inputs.json").read_text()), first)
+                doc.unlink()
+                fixture.inputs()
+                self.assertEqual(json.loads((evidence / "source-inputs.json").read_text()), first)
+            self.assertEqual(set(first), set(inherited) | set(relative_paths))
+            self.assertEqual(first["go.mod"], inherited["go.mod"])
+            for relative in relative_paths:
+                archived = (evidence / "source" / relative).read_bytes()
+                self.assertEqual(archived, (root / relative).read_bytes())
+                self.assertEqual(first[relative], hashlib.sha256(archived).hexdigest())
+            self.assertEqual(json.loads((evidence / "build-inputs.json").read_text()),
+                             {"sources": first, "binaries": binaries})
+
+    def test_r4_contract_change_during_parent_input_collection_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / R4_CONTRACT_PATH
+            path.parent.mkdir(parents=True)
+            path.write_bytes(r4_contract_bytes(lab.ROOT))
+            fixture = CrossDomain(root / "evidence", "unit")
+            with patch.object(lab, "ROOT", root), patch("cross_domain.Remote2Restarts.inputs") as parent:
+                parent.side_effect = lambda: path.write_bytes(path.read_bytes() + b"\n")
+                with self.assertRaisesRegex(LabError, "changed during input collection"):
+                    fixture.inputs()
+                parent.assert_called_once()
+                path.unlink()
+                parent.reset_mock()
+                with self.assertRaises(LabError):
+                    fixture.inputs()
+                parent.assert_not_called()
+
     def test_strict_rt_complement_including_unknown_domains(self):
         for allowed in ("64512:1000", "64513:2000"):
             pattern = re.compile(other_rt_pattern(allowed))

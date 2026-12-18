@@ -2,6 +2,10 @@
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Legacy Operator Type-2 scenario selectors, not Test Suite V2 profiles:
+# uc02 = base CNI/Type-2 lifecycle; uc06-agent-restart = base + Node-Agent restart;
+# uc06-speaker-restart = base + speaker restart; full = all declared recovery cases.
+# Preserve their CLI/output identities; see docs/testing/terminology.md.
 PROFILE="${EVPN_OPERATOR_TYPE2_PROFILE:-full}"
 BASE_CASES=(setup operator_ownership cni_lifecycle cni_identity type2_export type2_import
   mp_bgp_exchange dataplane_forwarding route_withdrawal cleanup)
@@ -66,9 +70,8 @@ PY
 fi
 KUBECONFIG="${EVIDENCE_DIR}/kubeconfig"
 AGENT_IMAGE="evpn4ovn/operator-type2:${RUN_ID,,}"
-OVN_IMAGE="evpn4ovn/ovn-ovs:kind-26.09"
-OVN_ID=sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505
-BASE_ID=sha256:f01f29f4d8b1fd4f377103015aa7b7dab6f8189416ce2a363f63d7e538c4e5a7
+source "${ROOT}/tools/lib/ovn-image-selection.sh"
+select_ovn_image
 EVPN_FRR_INTEROP_TEST=1
 EVPN_FRR_INTEROP_FULL_LIFECYCLE=1
 CNI_CREATION_IDENTITY=true
@@ -242,10 +245,9 @@ fi
 command -v kubectl | tee "${EVIDENCE_DIR}/kubectl-path.txt"
 kubectl version --client | tee "${EVIDENCE_DIR}/kubectl-version.txt"
 test_image_snapshot
-test_image_ensure_base
+record_e2e_build_inputs
 test_image_require_new_tag "${AGENT_IMAGE}"
 [[ "$(docker image inspect "${OVN_IMAGE}" --format '{{.Id}}')" == "${OVN_ID}" ]]
-docker image inspect evpn4ovn/app:kind >/dev/null
 (
   cd "${ROOT}"
   CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/operator" ./deploy/operator
@@ -254,17 +256,18 @@ docker image inspect evpn4ovn/app:kind >/dev/null
   CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/provider-grpc-proxy" ./tools/e2e/operator/grpc-proxy
   CGO_ENABLED=0 go test -c -o "${EVIDENCE_DIR}/build/nodeagent.test" ./pkg/nodeagent
   CGO_ENABLED=0 go test -c -o "${EVIDENCE_DIR}/build/evpn.test" ./pkg/evpn
+  for service in ovsdb_mgmt evpn_mgmt bgp_ad_handler; do
+    CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/${service}" "./services/${service}"
+  done
 )
 cp "${ROOT}/deploy/operator/core-resources.yaml" "${EVIDENCE_DIR}/build/core-resources.yaml"
-git -C "${ROOT}" rev-parse HEAD | tee "${EVIDENCE_DIR}/source-head.txt"
-git -C "${ROOT}" status --porcelain | tee "${EVIDENCE_DIR}/source-status.txt"
 sha256sum "${EVIDENCE_DIR}"/build/* >"${EVIDENCE_DIR}/build-sha256.txt"
-docker build --quiet -t "${AGENT_IMAGE}" -f "${ROOT}/tools/e2e/operator/Dockerfile.type2" "${EVIDENCE_DIR}/build"
-test_image_record_created "${AGENT_IMAGE}"
+build_e2e_image "${AGENT_IMAGE}" "${ROOT}/tools/e2e/operator/Dockerfile.type2" "${EVIDENCE_DIR}/build"
 e2e_lab_up cni
 interop_setup_underlay
 k wait --for=condition=Ready nodes --all --timeout=180s
-kind load docker-image --name "${KIND_CLUSTER}" "${AGENT_IMAGE}" "${OVN_IMAGE}" evpn4ovn/app:kind
+load_ovn_kind_image
+load_e2e_image "${AGENT_IMAGE}"
 k create namespace cni-test
 interop_setup_provider
 # Compatibility app transport only; exporter/importer bypass this proxy.
@@ -317,6 +320,7 @@ spec:
   appNamespace: cni-test
   ovnNamespace: cni-test
   ovnImage: ${OVN_IMAGE}
+  appImage: ${AGENT_IMAGE}
   nodeAgent: {enabled: false}
 EOF
 for i in $(seq 1 90); do

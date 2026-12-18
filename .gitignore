@@ -1,4 +1,5 @@
 .idea/
+/.copilot/
 .git/
 __pycache__/
 *.py[cod]

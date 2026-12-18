@@ -43,5 +43,5 @@ The [restart procedures](../../TESTING_GUIDE.md#prepare-and-execute-the-scoped-s
 and [orphan/API fixture gap](../testing/lifecycle-scenarios.md#orphan-and-api-unavailability)
 describe separate checks; restart profiles do not cover all missed events.
 See [known limitations](../known-issues/README.md) for the pinned provider's
-unclean-start risk; historical speaker replacement does not certify every
+unclean-start risk; earlier speaker replacement results do not certify every
 container restart or storage configuration.

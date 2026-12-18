@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/osrg/gobgp/v4/api"
 	"github.com/osrg/gobgp/v4/pkg/config/oc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type exportTestObserver struct {
@@ -149,34 +152,117 @@ func TestEndpointExporterPermanentFenceContract(t *testing.T) {
 
 type exportGlobalClient struct {
 	api.GoBgpServiceClient
-	global *api.Global
-	err    error
+	global   *api.Global
+	err      error
+	tableErr error
+	probes   int
 }
 
 func (c exportGlobalClient) GetBgp(context.Context, *api.GetBgpRequest, ...grpc.CallOption) (*api.GetBgpResponse, error) {
 	return &api.GetBgpResponse{Global: c.global}, c.err
 }
+
+func (c *exportGlobalClient) GetTable(_ context.Context, req *api.GetTableRequest, _ ...grpc.CallOption) (*api.GetTableResponse, error) {
+	c.probes++
+	if req.GetTableType() != api.TableType_TABLE_TYPE_GLOBAL ||
+		req.GetFamily().GetAfi() != api.Family_AFI_L2VPN || req.GetFamily().GetSafi() != api.Family_SAFI_EVPN {
+		return nil, errors.New("unexpected EVPN capability probe request")
+	}
+	return &api.GetTableResponse{}, c.tableErr
+}
 func TestSpeakerReadiness(t *testing.T) {
+	notSupported := errors.New("address family: l2vpn-evpn not supported")
 	for _, tc := range []struct {
-		name   string
-		global *api.Global
-		err    error
-		ready  bool
+		name     string
+		global   *api.Global
+		err      error
+		tableErr error
+		ready    bool
+		probes   int
 	}{
-		{"ready", &api.Global{Asn: 64512, RouterId: "192.0.2.32", Families: []uint32{uint32(oc.AFI_SAFI_TYPE_L2VPN_EVPN.ToInt())}}, nil, true},
-		{"unconfigured", &api.Global{}, nil, false},
-		{"wrong-asn", &api.Global{Asn: 64513, RouterId: "192.0.2.32", Families: []uint32{9}}, nil, false},
-		{"wrong-router", &api.Global{Asn: 64512, RouterId: "192.0.2.33", Families: []uint32{9}}, nil, false},
-		{"no-evpn", &api.Global{Asn: 64512, RouterId: "192.0.2.32", Families: []uint32{0}}, nil, false},
-		{"api-error", nil, errors.New("unavailable"), false},
+		{"ready", &api.Global{Asn: 64512, RouterId: "192.0.2.32", Families: []uint32{uint32(oc.AFI_SAFI_TYPE_L2VPN_EVPN.ToInt())}}, nil, nil, true, 0},
+		{"no-families-evpn-confirmed", &api.Global{Asn: 64512, RouterId: "192.0.2.32"}, nil, nil, true, 1},
+		{"no-families-evpn-not-supported", &api.Global{Asn: 64512, RouterId: "192.0.2.32"}, nil, notSupported, false, 1},
+		{"no-families-probe-unavailable", &api.Global{Asn: 64512, RouterId: "192.0.2.32"}, nil, status.Error(codes.Unavailable, "gone"), false, 1},
+		{"no-evpn", &api.Global{Asn: 64512, RouterId: "192.0.2.32", Families: []uint32{0}}, nil, nil, false, 0},
+		{"explicit-ipv4-only", &api.Global{Asn: 64512, RouterId: "192.0.2.32", Families: []uint32{uint32(oc.AFI_SAFI_TYPE_IPV4_UNICAST.ToInt())}}, nil, nil, false, 0},
+		{"unconfigured", &api.Global{}, nil, nil, false, 0},
+		{"wrong-asn", &api.Global{Asn: 64513, RouterId: "192.0.2.32", Families: []uint32{9}}, nil, nil, false, 0},
+		{"wrong-router", &api.Global{Asn: 64512, RouterId: "192.0.2.33", Families: []uint32{9}}, nil, nil, false, 0},
+		{"wrong-asn-no-families", &api.Global{Asn: 64513, RouterId: "192.0.2.32"}, nil, nil, false, 0},
+		{"api-error", nil, errors.New("unavailable"), nil, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := (SpeakerReadiness{Client: exportGlobalClient{global: tc.global, err: tc.err}, ASN: 64512, RouterID: "192.0.2.32"}).Check(context.Background())
+			client := &exportGlobalClient{global: tc.global, err: tc.err, tableErr: tc.tableErr}
+			err := (SpeakerReadiness{Client: client, ASN: 64512, RouterID: "192.0.2.32"}).Check(context.Background())
 			if (err == nil) != tc.ready {
 				t.Fatalf("readiness: %v", err)
 			}
+			if client.probes != tc.probes {
+				t.Fatalf("EVPN capability probes = %d, want %d", client.probes, tc.probes)
+			}
+			if tc.tableErr != nil && !errors.Is(err, tc.tableErr) {
+				t.Fatalf("probe failure was not preserved: %v", err)
+			}
 		})
 	}
+}
+
+func TestSpeakerReadinessConfirmsEVPNAgainstRealGoBGP(t *testing.T) {
+	// GoBGP v4.12.0 creates its local RIBs from locRibFamilies(), not
+	// from the startup Global.Families list, and GetBgp omits that list.
+	// Both configurations therefore have an EVPN table. The D37 gate
+	// confirms table availability, not per-peer EVPN negotiation.
+	for _, tc := range []struct {
+		name     string
+		families []uint32
+	}{
+		{"evpn-config-local-evpn-rib-present", []uint32{uint32(oc.AFI_SAFI_TYPE_L2VPN_EVPN.ToInt())}},
+		{"ipv4-only-config-local-evpn-rib-present", []uint32{uint32(oc.AFI_SAFI_TYPE_IPV4_UNICAST.ToInt())}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			s, adapter := newType2TestSpeaker(t)
+			if err := s.StartBgp(ctx, &api.StartBgpRequest{Global: &api.Global{
+				Asn: 64512, RouterId: "192.0.2.32", ListenPort: -1, Families: tc.families,
+			}}); err != nil {
+				t.Fatal(err)
+			}
+			response, err := adapter.Client.GetBgp(ctx, &api.GetBgpRequest{})
+			if err != nil || len(response.GetGlobal().GetFamilies()) != 0 {
+				t.Fatalf("GoBGP family-reporting behavior changed; review readiness contract: %v %v", response, err)
+			}
+			table, err := adapter.Client.GetTable(ctx, &api.GetTableRequest{
+				TableType: api.TableType_TABLE_TYPE_GLOBAL,
+				Family:    &api.Family{Afi: api.Family_AFI_L2VPN, Safi: api.Family_SAFI_EVPN},
+			})
+			if err != nil || table == nil {
+				t.Fatalf("expected available local EVPN RIB: %v %v", table, err)
+			}
+			gate := SpeakerReadiness{Client: adapter.Client, ASN: 64512, RouterID: "192.0.2.32"}
+			if err := gate.Check(ctx); err != nil {
+				t.Fatalf("readiness against real GoBGP: %v", err)
+			}
+			gate.ASN = 64513
+			if err := gate.Check(ctx); err == nil {
+				t.Fatal("mismatched ASN accepted despite available EVPN RIB")
+			}
+			gate.ASN, gate.RouterID = 64512, "192.0.2.33"
+			if err := gate.Check(ctx); err == nil {
+				t.Fatal("mismatched router ID accepted despite available EVPN RIB")
+			}
+		})
+	}
+	t.Run("speaker-not-started", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_, adapter := newType2TestSpeaker(t)
+		gate := SpeakerReadiness{Client: adapter.Client, ASN: 64512, RouterID: "192.0.2.32"}
+		if err := gate.Check(ctx); err == nil {
+			t.Fatal("speaker with gRPC transport but no started BGP accepted")
+		}
+	})
 }
 
 func TestExporterConfigValidation(t *testing.T) {

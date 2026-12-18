@@ -44,6 +44,6 @@ map the reported result to a specific Git commit. See
 ## Current documentation
 
 - [Current test procedures](../../../TESTING_GUIDE.md)
-- [Release scope](../../release/v0.1.0.md)
+- [Current publication scope](../../release/publication-readiness.md) and [historical v0.1.0 scope](../../release/v0.1.0.md)
 - [Implemented and planned use cases](../../use-cases/README.md)
 - [Roadmap](../../roadmap/README.md)

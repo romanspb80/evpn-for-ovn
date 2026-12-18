@@ -38,7 +38,7 @@ digraph Architecture {
           fillcolor="#DEEDFF", color="#4F86BF", penwidth=1.5, width=3.45];
     netlink [label=<<B>Netlink-Programmed</B><BR/><FONT POINT-SIZE="8">Primary integration target</FONT>>,
              fillcolor="#E9F3FF", color="#6E9BCB", width=2.15];
-    ovsdb [label=<<B>OVSDB-Programmed</B><BR/><FONT POINT-SIZE="8">Maintenance / testing only</FONT><BR/><FONT POINT-SIZE="8">Outside v0.1.0 deployment scope</FONT>>,
+    ovsdb [label=<<B>OVSDB-Programmed</B><BR/><FONT POINT-SIZE="8">Maintenance / testing only</FONT><BR/><FONT POINT-SIZE="8">Outside deployment scope</FONT>>,
            fillcolor="#FFF5E6", color="#D8B47A", width=2.15];
     {rank=same; ovsdb; netlink;}
     ovsdb -> netlink [style=invis, weight=15];

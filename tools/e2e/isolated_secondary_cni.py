@@ -18,11 +18,13 @@ import traceback
 import uuid
 
 import containerlab as lab
+import build_provenance
+from foreign_witness import ForeignSwitch
+import ovn_image
 
 
 ROOT = lab.ROOT
-OVN_IMAGE = "evpn4ovn/ovn-ovs:kind-26.09"
-OVN_IMAGE_ID = "sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505"
+OVN_IMAGE, OVN_IMAGE_ID = ovn_image.selection()
 MULTUS_URL = ("https://github.com/k8snetworkplumbingwg/multus-cni/releases/"
               "download/v4.3.1/multus-cni_4.3.1_linux_amd64.tar.gz")
 MULTUS_SHA256 = "88346aaec1049ec669e11157771b498e056a44073cbf93975361d52e2e338f9e"
@@ -522,6 +524,7 @@ class IsolatedSecondaryCNI:
         self.image_receipt = self.directory / "image-ownership.json"
         self.preexisting_foreign = []
         self.foreign_status = "FOREIGN_WITNESS_NOT_AVAILABLE"
+        self.foreign_witness = None
 
     def k(self, *args, timeout=300, check=True):
         return run(["kubectl", "--kubeconfig", self.kubeconfig, "--context", self.context,
@@ -590,6 +593,7 @@ class IsolatedSecondaryCNI:
             "evpnType2": "not tested",
         })
         self.record("host-primary-before.json", self.host_dataplane_before)
+        build_provenance.prepare(self.directory, ROOT)
 
     def verify_host_dataplane(self, output):
         current = host_dataplane_inventory()
@@ -615,30 +619,34 @@ class IsolatedSecondaryCNI:
         actual = json.loads(self.docker("image", "inspect", OVN_IMAGE).stdout)[0]["Id"]
         if actual != OVN_IMAGE_ID:
             raise IsolationError(f"OVN/OVS image identity mismatch: {actual}")
+        self.record("ovn-base-image.json", {"reference": OVN_IMAGE, "imageID": actual})
         if self.docker("image", "inspect", self.image, check=False).returncode == 0:
             raise IsolationError(f"refusing pre-existing agent image tag: {self.image}")
         dockerfile = build / "Dockerfile"
         dockerfile.write_text(
-            f"FROM {OVN_IMAGE}\n"
+            f"FROM {OVN_IMAGE_ID}\n"
             f"LABEL evpn.e2e.owner=\"{self.owner}\" "
             f"evpn.e2e.reference=\"{self.image}\"\n"
             "COPY evpn-node-agent /usr/local/bin/evpn-node-agent\n"
             "COPY evpn-cni /usr/local/bin/evpn-cni.real\n"
             + extra_image_lines
         )
-        self.docker("build", "--quiet", "-t", self.image, "-f", dockerfile, build,
+        iidfile = self.directory / "agent-build.iid"
+        self.docker("build", "--quiet", "--iidfile", iidfile, "-t", self.image, "-f", dockerfile, build,
                     timeout=900)
         self.created_image = True
         image = json.loads(self.docker("image", "inspect", self.image).stdout)[0]
-        self.image_id = image["Id"]
+        self.image_id = iidfile.read_text().strip()
         labels = image.get("Config", {}).get("Labels") or {}
-        if (labels.get("evpn.e2e.owner") != self.owner or
+        if (not ovn_image.IMAGE_ID.fullmatch(self.image_id) or image["Id"] != self.image_id or
+                labels.get("evpn.e2e.owner") != self.owner or
                 labels.get("evpn.e2e.reference") != self.image or
                 self.image not in (image.get("RepoTags") or [])):
             raise IsolationError("built agent image has no exact run-owned tag identity")
         self.record("image-ownership.json", {
             "owner": self.owner, "reference": self.image, "imageID": self.image_id,
         })
+        build_provenance.derived(self.directory, self.image, self.image_id, dockerfile, build)
 
     def build_extra(self, build):
         return ""
@@ -661,8 +669,11 @@ class IsolatedSecondaryCNI:
     def endpoints_before_delete(self, pods):
         pass
 
-    def provision(self):
+    def provision(self, *, after_up=None, image_loader=None):
         lab.up(self.directory)
+        if after_up is not None:
+            after_up()
+        load_image = ovn_image.load_kind_image if image_loader is None else image_loader
         self.verify_host_dataplane("host-primary-after-kind.json")
         self.k("wait", "--for=condition=Ready", "nodes", "--all", "--timeout=180s")
         nodes = json.loads(self.k("get", "nodes", "-o", "json").stdout)["items"]
@@ -670,8 +681,11 @@ class IsolatedSecondaryCNI:
                     ("-control-plane", "-worker", "-worker2")}
         if {item["metadata"]["name"] for item in nodes} != expected:
             raise IsolationError("unexpected Kubernetes node membership")
-        run(["kind", "load", "docker-image", OVN_IMAGE, self.image, "--name", self.cluster],
-            timeout=600)
+        observed = load_image(
+            OVN_IMAGE, OVN_IMAGE_ID, self.cluster, sorted(expected))
+        self.record("ovn-kind-image-identity.json", observed)
+        self.record("agent-kind-image-identity.json", load_image(
+            self.image, self.image_id, self.cluster, sorted(expected)))
         for node in self.workers:
             self.assert_primary_cni(node)
             snapshot = self.primary_snapshot(node)
@@ -696,6 +710,9 @@ class IsolatedSecondaryCNI:
         return resources
 
     def primary_snapshot(self, node, *, allow_secondary=False):
+        ovs_check = "test ! -S /run/openvswitch/db.sock\n"
+        if allow_secondary:
+            ovs_check = self.secondary_ovs_socket_check(node)
         br_int_check = (
             f"if [ -e /sys/class/net/br-int ] && "
             f"[ \"$(cat /sys/class/net/br-int/ifalias)\" != '{self.owner}' ]; then "
@@ -709,12 +726,12 @@ class IsolatedSecondaryCNI:
         script = r"""
 set -eu
 test -s /etc/cni/net.d/10-kindnet.conflist
-test ! -S /run/openvswitch/db.sock
+OVS_SOCKET_CHECK
 test ! -S /run/ovn/ovnnb_db.sock
 test ! -S /run/ovn/ovnsb_db.sock
 PROCESS_CHECK
 ip -j -d link show
-""".replace("PROCESS_CHECK\n", process_check)
+""".replace("PROCESS_CHECK\n", process_check).replace("OVS_SOCKET_CHECK\n", ovs_check)
         script = script.replace("test -s /etc/cni/net.d/10-kindnet.conflist\n",
                                 "test -s /etc/cni/net.d/10-kindnet.conflist\n" + br_int_check)
         if not allow_secondary:
@@ -758,6 +775,12 @@ ip -j -d link show
             "addresses": addresses, "routes": routes,
         }
 
+    def secondary_ovs_socket_check(self, node):
+        return "test ! -S /run/openvswitch/db.sock\n"
+
+    def cni_creation_identity(self):
+        return False
+
     def install_multus(self):
         archive = self.directory / "multus.tar.gz"
         run(["curl", "-fsSL", "--retry", "2", MULTUS_URL, "-o", archive], timeout=300)
@@ -779,6 +802,7 @@ ip -j -d link show
             "dir=$(mktemp -d /run/evpn-cni-evidence/call.XXXXXXXX) || exit 1\n"
             "env | grep '^CNI_' > \"$dir/env\"\n"
             "cat > \"$dir/config\"\n"
+            + self.cni_wrapper_fault_injection() +
             "/opt/cni/bin/evpn-cni.real < \"$dir/config\" > \"$dir/stdout\" 2> \"$dir/stderr\"\n"
             "rc=$?\n"
             "echo \"$rc\" > \"$dir/rc\"\n"
@@ -876,6 +900,11 @@ ip -j -d link show
                     f"test \"$(stat -c '%u:%g:%a:%s' {destination})\" = '0:0:755:{size}' && "
                     f"echo '{digest}  {destination}' | sha256sum -c -")
 
+    def central_readiness_probe(self):
+        return {"exec": {"command": ["/bin/sh", "-ec",
+                "ovn-nbctl show >/dev/null && ovn-sbctl show >/dev/null"]},
+                "initialDelaySeconds": 2, "periodSeconds": 2}
+
     def deploy_secondary_ovn(self):
         self.k("create", "namespace", "cni-test")
         for node in self.workers:
@@ -925,10 +954,7 @@ ip -j -d link show
                                               {"name": "scripts", "mountPath": "/lab", "readOnly": True},
                                               {"name": "ovn-run", "mountPath": "/var/run/ovn"},
                                               {"name": "ovn-data", "mountPath": "/var/lib/ovn"}],
-                                          "readinessProbe": {"exec": {"command": [
-                                              "/bin/sh", "-ec",
-                                              "ovn-nbctl show >/dev/null && ovn-sbctl show >/dev/null"]},
-                                              "initialDelaySeconds": 2, "periodSeconds": 2},
+                                          "readinessProbe": self.central_readiness_probe(),
                                       }],
                                       "volumes": [
                                           {"name": "scripts", "configMap": {"name": "secondary-ovn-scripts"}},
@@ -1221,7 +1247,15 @@ ip -j -d link show
             capture(label, kubectl + ["exec", "deploy/secondary-ovn-central", "--", *command])
         self.record("workload-failure-evidence.json", evidence)
 
+    def cni_wrapper_fault_injection(self):
+        return ""
+
     def test_endpoints(self):
+        witness = ForeignSwitch(
+            lambda *args: self.k("-n", "cni-test", "exec", "deploy/secondary-ovn-central",
+                                 "--", "ovn-nbctl", *args).stdout, self.record)
+        witness.create()
+        self.foreign_witness = witness
         for node, suffix in zip(self.workers, ("a", "b")):
             ip = secondary_ip(suffix)
             mac = "0a:58:f0:00:00:0a" if suffix == "a" else "0a:58:f0:00:00:0b"
@@ -1235,7 +1269,7 @@ ip -j -d link show
                     "nodeAgentSocket": self.agent_socket(),
                     "networkID": "secondary-isolation", "attachmentID": "s",
                     "logicalSwitch": "ls-secondary", "ipAddress": ip + "/24",
-                    "macAddress": mac,
+                    "macAddress": mac, "creationIdentity": self.cni_creation_identity(),
                 }, separators=(",", ":"))},
             }
             self.apply("nad-" + suffix + ".json", nad)
@@ -1270,12 +1304,21 @@ ip -j -d link show
             for suffix, pod in pods.items()})
         self.verify_primary("primary-after-add.json")
         self.verify_bindings(pods)
+        witness.verify("after-add")
         self.check_cni(pods)
+        witness.verify("after-check")
         self.verify_connectivity(pods)
         self.verify_foreign_resources()
         self.endpoints_before_delete(pods)
         self.delete_pods(pods)
         self.verify_cleanup(pods)
+        witness.verify("after-del")
+        witness.cleanup()
+        self.foreign_status = "PRESERVED"
+        self.record("foreign-switch-result.json", {
+            "status": "PASS", "stages": ["after-add", "after-check", "after-del"],
+            "ownerCleanup": "PASS",
+        })
         self.verify_primary("primary-after-del.json")
         self.verify_primary_connectivity_after_del()
 
@@ -1687,6 +1730,10 @@ ip -j -d link show
         assert_foreign_resources_preserved(self.preexisting_foreign, observed)
         report = foreign_resource_report(
             self.preexisting_foreign, comparison_complete=True)
+        if self.foreign_witness is not None:
+            self.foreign_witness.verify("preservation")
+            report["status"] = "PRESERVED"
+            report["independentSwitchReceipt"] = self.foreign_witness.receipt
         self.foreign_status = report["status"]
         self.record("foreign-resource-inventory-after.json", report)
 

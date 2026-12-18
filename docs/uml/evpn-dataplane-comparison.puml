@@ -1,6 +1,6 @@
 @startdot
 digraph Backends {
-  graph [rankdir=TB, bgcolor="#FCFCFD", pad="0.22", nodesep="0.25", ranksep="0.38",
+  graph [rankdir=TB, bgcolor="white", pad="0.22", nodesep="0.25", ranksep="0.38",
          splines=ortho, compound=true, newrank=true, outputorder=edgesfirst,
          fontname="DejaVu Sans", labelloc=t,
          label=<<FONT POINT-SIZE="17" COLOR="#172B4D"><B>One EVPN Framework | alternative integration backends</B></FONT><BR/><FONT POINT-SIZE="9" COLOR="#64748B">GoBGP is the EVPN control plane; OVN/OVS remains the workload forwarding dataplane</FONT>>];
@@ -28,8 +28,8 @@ digraph Backends {
     label="RELEASE-SCOPED PROGRAMMING MODES";
     labelloc=t; fontsize=9; fontcolor="#35628F";
     style="rounded,filled"; color="#A9C6E5"; fillcolor="#F3F8FF"; margin=11;
-    netlink [label=<<B>Netlink-Programmed</B><BR/><FONT POINT-SIZE="8">selected v0.1.0 deployment</FONT>>, fillcolor="#E9F3FF", color="#6E9BCB", width=2.8];
-    ovsdb [label=<<B>OVSDB-Programmed</B><BR/><FONT POINT-SIZE="8">maintenance / testing only</FONT><BR/><FONT POINT-SIZE="8">outside v0.1.0 deployment</FONT>>, fillcolor="#FFF2DE", color="#D8B47A", width=2.8];
+    netlink [label=<<B>Netlink-Programmed</B><BR/><FONT POINT-SIZE="8">selected deployment</FONT>>, fillcolor="#E9F3FF", color="#6E9BCB", width=2.8];
+    ovsdb [label=<<B>OVSDB-Programmed</B><BR/><FONT POINT-SIZE="8">maintenance / testing only</FONT><BR/><FONT POINT-SIZE="8">outside deployment</FONT>>, fillcolor="#FFF2DE", color="#D8B47A", width=2.8];
     {rank=same; netlink; ovsdb;}
     netlink -> ovsdb [style=invis, weight=15];
   }
@@ -38,7 +38,7 @@ digraph Backends {
     label="NETLINK-PROGRAMMED PATH";
     labelloc=t; fontsize=8; fontcolor="#64748B";
     style="rounded,filled"; color="#D8E2ED"; fillcolor="#FFFFFF"; margin=10;
-    kernel [label=<<B>Owned Linux integration state</B><BR/><FONT POINT-SIZE="8">bridge / VXLAN / FDB / neighbors</FONT>>];
+    kernel [label=<<B>Linux integration state</B><BR/><FONT POINT-SIZE="8">mapped bridge / VXLAN; owned FDB / neighbors</FONT>>];
     controller_n [label=<<B>ovn-controller</B><BR/><FONT POINT-SIZE="8">observes state; programs OVS</FONT>>];
     kernel -> controller_n [color="#7C8B9C", label="observes"];
   }
@@ -52,7 +52,7 @@ digraph Backends {
     ovsdb_state -> controller_o [color="#7C8B9C", label="reconciles"];
   }
 
-  forwarding [label=<<B>OVN / OVS workload forwarding</B><BR/><FONT POINT-SIZE="8">OVN Geneve within a shared domain; EVPN VXLAN to external VTEPs</FONT>>,
+  forwarding [label=<<B>OVN / OVS workload forwarding</B><BR/><FONT POINT-SIZE="8">native OVN Geneve within an OVN domain; EVPN VXLAN to external VTEPs</FONT>>,
               fillcolor="#EAF7F0", color="#75A88B", width=4.2];
   gobgp [label=<<B>GoBGP</B><BR/><FONT POINT-SIZE="8">BGP / EVPN control plane</FONT>>];
   provider [label=<<B>k8gobgp</B><BR/><FONT POINT-SIZE="8">optional K8s speaker manager</FONT>>];

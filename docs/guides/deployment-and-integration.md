@@ -1,6 +1,8 @@
 # Deployment, integration and operations
 
-These are mechanisms for realizing the [two networking use cases](../use-cases/README.md),
+These are mechanisms for realizing the
+[Single-VTEP](../use-cases/single-vtep.md) and
+[Multi-VTEP](../use-cases/multi-vtep.md) external integration use cases,
 not additional EVPN use cases or a promise that every combination is supported.
 The [capability matrix](../project/capability-matrix.md) defines maturity;
 the [deployment overview](../architecture/deployment.md) and linked architecture
@@ -9,13 +11,18 @@ Use only trusted disposable environments with [security prerequisites](../../SEC
 
 ## Deployment and Integration
 
+The Test Suite V2 [deployment profiles](../testing/README.md#test-suite-v2-deployment-profiles)
+(Standalone Single-VTEP, Standalone Multi-VTEP, Kubernetes Multi-VTEP) show how
+these mechanisms map onto the two networking use cases. To reproduce them
+in a disposable test environment, start with the [E2E Quick Start](../testing/quick-start.md).
+
 ### Kubernetes secondary CNI / Multus
 
 **User and problem:** A Kubernetes Platform Engineer needs an additional
 OVN-backed Pod network without replacing the cluster's primary CNI.
 
 **Desired outcome:** Two Pods obtain the intended secondary attachments,
-exchange packets within their shared OVN domain, and release exactly their
+exchange packets within their OVN domain, and release exactly their
 owned resources through ADD/CHECK/DEL.
 
 **Prerequisites:** Separately installed Multus, project CNI binary and
@@ -30,16 +37,16 @@ owned OVN logical ports and local OVS/veth attachments. Run CHECK and actual
 Pod-to-Pod traffic, preserve the primary network, then delete the Pods and
 verify exact DEL cleanup. CNI success is not asynchronous forwarding proof.
 
-[![Shared-OVN secondary networking](../uml/multinode-secondary-external-domains.svg)](../uml/multinode-secondary-external-domains.svg)
+[![OVN secondary networking](../uml/multinode-secondary-external-domains.svg)](../uml/multinode-secondary-external-domains.svg)
 
 **Maturity and limits:** Secondary-CNI lifecycle is implemented experimentally.
-Only the diagram's solid shared-OVN Geneve path describes this baseline;
+Only the diagram's solid native OVN Geneve path describes this baseline;
 its dashed external paths are separate fixtures. Type-2 is **not required**
-for ordinary connectivity inside that shared domain. The existing
+for ordinary connectivity inside that OVN domain. The existing
 [CNI sequence](../uml/evpn-cni-lifecycle-sequence.svg) also illustrates a
 separate optional external-EVPN test. Neither preserves arbitrary foreign
-state by implication. Shared-domain Geneve is not independent-domain
-interconnection or evidence for the planned second use case.
+state by implication. Native OVN Geneve is not evidence for external-fabric
+interoperability.
 
 **Architecture and verification:** Follow the [CNI solution guide](../solutions/kubernetes-cni/README.md),
 [creation authority](../architecture/cni-creation-authority.md) and

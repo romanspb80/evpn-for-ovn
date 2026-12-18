@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Bounded E1/E2 acceptance; never F2/F4/H1 or full milestone acceptance."""
+"""Historical strict Route Target / allowed-VTEP isolation (R4, E1/E2).
+
+Not endpoint recreation, foreign-state lifecycle, final drain or full V2
+profile acceptance. Persisted scenario/schema IDs are compatibility keys.
+See docs/testing/terminology.md.
+"""
 
 import argparse
 import hashlib
@@ -21,6 +26,42 @@ from remote2_restart import Remote2Restarts
 
 CASES = tuple(f"{case}-{side}" for side in ("a", "b")
               for case in ("single-rt", "wrong-rt", "dual-rt", "unauthorized-vtep"))
+R4_ALLOWED_RT = {"a": "64512:1000", "b": "64513:2000"}
+R4_CONTRACT_PATH = "tools/e2e/contracts/r4-policy-v1.json"
+
+
+def expected_r4_contract():
+    # The descriptor records the existing executable scope; it is not an
+    # owner authorization or a configurable relaxation of the case matrix.
+    return {"schema": "evpn-r4-policy-contract-v1", "scope": ["E1", "E2"],
+            "cases": list(CASES), "allowedRouteTargets": dict(R4_ALLOWED_RT),
+            "defaultImportPolicy": "reject-route", "defaultExportPolicy": "reject-route",
+            "rejectOtherRTBeforeAllow": True,
+            "outcomes": {"single-rt": "imported", "wrong-rt": "peer-rejected",
+                         "dual-rt": "peer-rejected", "unauthorized-vtep": "importer-rejected"}}
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "duplicate R4 contract key")
+        result[key] = value
+    return result
+
+
+def r4_contract_bytes(root):
+    path = root / R4_CONTRACT_PATH
+    require(path.is_file() and not path.is_symlink() and
+            path.resolve().is_relative_to(root.resolve()), "missing or unsafe R4 contract")
+    try:
+        data = path.read_bytes()
+        contract = json.loads(data, object_pairs_hook=_unique_object)
+    except (OSError, UnicodeError, ValueError) as error:
+        raise lab.LabError("unreadable R4 contract") from error
+    # Canonical serialization compares JSON types as well as values (True != 1).
+    require(json.dumps(contract, sort_keys=True) ==
+            json.dumps(expected_r4_contract(), sort_keys=True), "R4 contract differs from executable scope")
+    return data
 
 
 def other_rt_pattern(allowed):
@@ -129,11 +170,13 @@ class CrossDomain(Remote2Restarts):
                 "10.100.1.1", name="frr-pinned-bridge-warmup")
 
     def inputs(self):
+        contract = r4_contract_bytes(lab.ROOT)
         super().inputs()
+        require(r4_contract_bytes(lab.ROOT) == contract, "R4 contract changed during input collection")
         pins = json.loads((self.directory / "source-inputs.json").read_text())
         for relative in ("tools/e2e/cross_domain.py", "tools/e2e/test_cross_domain.py",
-                         "docs/testing/external-evpn-fabric.md"):
-            data = (lab.ROOT / relative).read_bytes()
+                         R4_CONTRACT_PATH):
+            data = contract if relative == R4_CONTRACT_PATH else (lab.ROOT / relative).read_bytes()
             target = self.directory / "source" / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
@@ -145,12 +188,12 @@ class CrossDomain(Remote2Restarts):
 
     def put(self, filename, value):
         if filename == "gobgpd.yaml":
-            value = strict_policy(value, "64512:1000")
+            value = strict_policy(value, R4_ALLOWED_RT["a"])
         return super().put(filename, value)
 
     def bput(self, filename, value, remote=False):
         if filename == "b-gobgpd.yaml" and not remote:
-            value = strict_policy(value, "64513:2000")
+            value = strict_policy(value, R4_ALLOWED_RT["b"])
         return super().bput(filename, value, remote)
 
     def local_rib(self, side, label, adjacency=False):
@@ -272,7 +315,7 @@ class CrossDomain(Remote2Restarts):
     def case(self, side, kind, index):
         label = kind + "-" + side
         prefix, domain, vni = ("198.18.10", 1, 1000) if side == "a" else ("198.18.20", 2, 2000)
-        allowed, wrong = ("64512:1000", "64513:2000") if side == "a" else ("64513:2000", "64512:1000")
+        allowed, wrong = R4_ALLOWED_RT[side], R4_ALLOWED_RT["b" if side == "a" else "a"]
         mac, ip = f"02:00:00:0{domain}:ed:{index:02x}", f"10.100.{domain}.{220 + index}"
         endpoint = {"NetworkID": "r4-test", "EndpointID": str(uuid.uuid4()),
                     "Incarnation": str(uuid.uuid4()), "MACAddress": mac, "IPAddresses": [ip],

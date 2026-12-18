@@ -35,7 +35,7 @@ CNI server or configure a standalone BGP provider.
 
 BGP carries EVPN control-plane routes; it does not carry workload packets.
 For the external integration path, OVN/OVS forwards workload traffic through its
-VXLAN integration. Within one shared OVN domain, OVN Geneve carries workload
+VXLAN integration. Within the OVN domain, OVN Geneve carries workload
 traffic independently of EVPN Type-2. Do not use a BGP session, route, FDB
 entry or bridge presence alone as proof of packet forwarding.
 

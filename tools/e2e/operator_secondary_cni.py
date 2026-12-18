@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disposable shared-OVN CNI test with an Operator-managed Node-Agent."""
+"""Disposable secondary OVN CNI test with an Operator-managed Node-Agent."""
 
 import argparse
 import copy
@@ -79,6 +79,10 @@ INVENTORY_GAP_ARTIFACTS = {
     **{case: frozenset({f"inventory-gap-{case}.json"}) for case in ("H053", "H054", "M010")},
 }
 INVENTORY_BASE_ARTIFACTS = INVENTORY_EVIDENCE_ARTIFACTS - frozenset().union(*INVENTORY_GAP_ARTIFACTS.values())
+INVENTORY_GAP_ARTIFACTS["H054"] |= frozenset({"inventory-api-outage.json"})
+INVENTORY_EVIDENCE_ARTIFACTS |= INVENTORY_GAP_ARTIFACTS["H054"]
+INVENTORY_OPTIONAL_ARTIFACTS = frozenset({"ovn-image-provenance.json"})
+INVENTORY_EVIDENCE_ARTIFACTS |= INVENTORY_OPTIONAL_ARTIFACTS
 INVENTORY_PROBE_IDS = {"H052": (41000, 41001),
                        "H053": tuple(42000 + role * 10 + phase for role in (0, 1) for phase in range(6)),
                        "H054": (43000,),
@@ -88,7 +92,8 @@ for _case, _identifiers in INVENTORY_PROBE_IDS.items():
 INVENTORY_EVIDENCE_ARTIFACTS |= frozenset().union(*INVENTORY_GAP_ARTIFACTS.values())
 for _case in ("H053", "H054"):
     _recovered = frozenset(
-        f"{_case}-recovered-{name}" for name in (
+        f"{_prefix}-recovered-{name}" for _prefix in ((_case, "API") if _case == "H054" else (_case,))
+        for name in (
             "inventory-worker-a-net1.pcap", "inventory-worker-b-net1.pcap",
             "inventory-frr-workload.pcap", "inventory-worker-a-net1-decoded.json",
             "inventory-worker-b-net1-decoded.json", "inventory-frr-workload-decoded.json",
@@ -1005,6 +1010,7 @@ def inventory_configuration(inputs):
             ["ip", "link", "add", "vxlan1000", "type", "vxlan", "id", "1000",
              "local", remote, "dstport", "4789", "nolearning"],
             ["ip", "link", "set", "vxlan1000", "master", "br1000"],
+            ["bridge", "link", "set", "dev", "vxlan1000", "neigh_suppress", "on"],
             ["ip", "link", "set", "vxlan1000", "up"],
             ["ip", "netns", "add", "remote-workload"],
             ["ip", "link", "add", "frr-host0", "type", "veth", "peer", "name", "frr-work0"],
@@ -1064,6 +1070,22 @@ class OperatorSecondaryCNI(fixture.IsolatedSecondaryCNI):
 
     def ovsdb_host_socket(self):
         return "/run/openvswitch/db.sock"
+
+    def cni_creation_identity(self):
+        return self.authenticated
+
+    def secondary_ovs_socket_check(self, node):
+        receipt = self.runtime(node, "ovn", "cat",
+                               "/run/evpn-secondary/identity/worker-owner").stdout
+        if f"owner={self.owner}" not in receipt.splitlines():
+            raise fixture.IsolationError(f"{node}: secondary OVS receipt owner mismatch")
+        identity = self.runtime(node, "ovn", "sh", "-ec",
+                                "test -S /var/run/openvswitch/db.sock && "
+                                "stat -Lc '%d:%i' /var/run/openvswitch/db.sock").stdout.strip()
+        if not re.fullmatch(r"[0-9]+:[0-9]+", identity):
+            raise fixture.IsolationError(f"{node}: secondary OVS socket identity unavailable")
+        return ("test -S /run/openvswitch/db.sock && "
+                f"test \"$(stat -Lc '%d:%i' /run/openvswitch/db.sock)\" = '{identity}'\n")
 
     def result_status(self):
         return ("OPERATOR_SECONDARY_CNI_AUTHENTICATED_PASS" if self.authenticated
@@ -1385,7 +1407,15 @@ class OperatorSecondaryCNI(fixture.IsolatedSecondaryCNI):
                               "WrapperScriptPath": "/opt/cni/bin/evpn-cni"}}
             config_path = self.directory / f"continuity-{node}.json"
             config_path.write_text(json.dumps(config) + "\n")
-            self.docker("cp", config_path, f"{node}:/run/evpn-node-agent/cni-continuity.json")
+            result = fixture.subprocess.run(
+                ["docker", "exec", "-i", node, "sh", "-ec",
+                 'umask 077; set -C; cat > "$1"', "sh",
+                 "/run/evpn-node-agent/cni-continuity.json"],
+                input=config_path.read_text(), text=True, stdout=fixture.subprocess.PIPE,
+                stderr=fixture.subprocess.PIPE, timeout=60, pass_fds=lab.lock_descriptors())
+            if result.returncode:
+                raise fixture.IsolationError(
+                    f"{node}: failed writing continuity configuration: {result.stderr}")
             self.worker(node, "sh", "-ec",
                         "chown root:root /run/evpn-node-agent/cni-continuity.json; "
                         "chmod 600 /run/evpn-node-agent/cni-continuity.json")
@@ -1608,6 +1638,14 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
         self.forwarding_status = "NOT_REACHED"
         self.gap_cases = frozenset(gap_cases)
 
+    def central_readiness_probe(self):
+        # Retain the actual database queries used in the historical 014D
+        # Kubernetes Multi-VTEP engineering smoke, run 10.
+        # This is not a replacement for the independent SBDB Service health gate.
+        probe = super().central_readiness_probe()
+        probe.update(timeoutSeconds=10, periodSeconds=10)
+        return probe
+
     def record(self, name, value):
         if name in ("failure.json", "workload-evidence-error.json", "inventory-acceptance-unknown.json",
                     "inventory-capture-startup-failure.json", "inventory-frr-workload-tools.json"):
@@ -1768,8 +1806,8 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
             self.docker("cp", self.directory / "build/type2rib", f"{node}:/opt/evpn/bin/type2rib")
             if "H054" in self.gap_cases:
                 self.docker("cp", self.directory / "build/trustcut", f"{node}:/opt/evpn/bin/trustcut")
-            self.worker(node, "chown", "root:root", "/opt/evpn/bin/ctr", "/usr/local/bin/gobgpd")
-            self.worker(node, "chmod", "755", "/opt/evpn/bin/ctr", "/usr/local/bin/gobgpd")
+            self.worker(node, "chown", "root:root", "/opt/evpn/bin/ctr", "/usr/local/bin/gobgpd", "/opt/evpn/bin/type2rib")
+            self.worker(node, "chmod", "755", "/opt/evpn/bin/ctr", "/usr/local/bin/gobgpd", "/opt/evpn/bin/type2rib")
             self.worker(node, "chmod", "600", "/run/containerd/containerd.sock")
             self.worker(node, "/opt/evpn/bin/ctr", "--address", "/run/containerd/containerd.sock", "version")
             def value(*args):
@@ -1868,9 +1906,23 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
         if (state["profile"] != "cni-inventory-frr" or state["frr"] != self.frr or
                 state["phase"] != "ready"):
             raise fixture.IsolationError("external FRR is not in the ready owned lab")
-        lab.verify_owned(state)
+        owned = lab.verify_owned(state)["containers"]
+        container_id = owned.get(self.frr)
+        if not isinstance(container_id, str) or not re.fullmatch(r"[0-9a-f]{64}", container_id):
+            raise fixture.IsolationError("external FRR container identity unavailable")
         for command in rendered["datapathCommands"]["externalFRR"]:
-            self.docker("exec", self.frr, *command)
+            self.docker("exec", container_id, *command)
+        links = json.loads(self.docker("exec", container_id, "ip", "-j", "-d", "link", "show",
+                                       "dev", EXTERNAL_VXLAN_INTERFACE).stdout)
+        validate_external_vxlan_identity(links)
+        ports = json.loads(self.docker("exec", container_id, "bridge", "-j", "-d", "link", "show",
+                                       "dev", EXTERNAL_VXLAN_INTERFACE).stdout)
+        if (not isinstance(ports, list) or len(ports) != 1 or
+                type(links[0].get("ifindex")) is not int or links[0]["ifindex"] <= 0 or
+                ports[0].get("ifindex") != links[0]["ifindex"] or
+                ports[0].get("ifname") != EXTERNAL_VXLAN_INTERFACE or
+                ports[0].get("master") != EXTERNAL_BRIDGE or ports[0].get("neigh_suppress") is not True):
+            raise fixture.IsolationError("external VXLAN neighbor suppression readback failed")
         config = rendered["manifests"]["frr.conf"]
         path = self.directory / "external-frr-rendered.conf"
         path.write_text(config)
@@ -1880,14 +1932,14 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
                         if line.strip() and not line.startswith(("frr defaults", "hostname",
                                                                  "service integrated", "!")))
         commands.append("end")
-        args = ["exec", self.frr, "vtysh"]
+        args = ["exec", container_id, "vtysh"]
         for command in commands:
             args.extend(["-c", command])
         self.docker(*args)
-        self.docker("exec", self.frr, "ip", "netns", "exec", "remote-workload",
+        self.docker("exec", container_id, "ip", "netns", "exec", "remote-workload",
                     "ping", "-n", "-c", "2", "-W", "2", "10.244.240.1")
         self.record("external-frr-fixture.json", {
-            "container": self.frr, "vtep": "198.18.30.4", "vni": 1000,
+            "container": self.frr, "containerID": container_id, "neighborSuppression": ports[0], "vtep": "198.18.30.4", "vni": 1000,
             "workerVTEPs": [rendered["workers"][node]["vtep"] for node in self.workers],
             "scope": "provisioned, sessions and forwarding not established by this record"})
 
@@ -2895,6 +2947,7 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
             raise fixture.IsolationError("node-agent image ID is unavailable")
         runtime_images = {
             "ovn": {"reference": self.image, "imageID": image_id},
+            "ovnBase": {"reference": fixture.OVN_IMAGE, "imageID": fixture.OVN_IMAGE_ID},
             "externalFRR": {
                 "container": self.frr,
                 "imageReference": self.docker(
@@ -2906,6 +2959,18 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
             },
             "workers": {},
         }
+        receipt_hash = os.environ.get("EVPN_OVN_RECEIPT_SHA256")
+        if receipt_hash:
+            receipt_path = Path.home() / "evpn-ovn-image-provenance.json"
+            if (receipt_path.is_symlink() or not receipt_path.is_file() or
+                    hashlib.sha256(receipt_path.read_bytes()).hexdigest() != receipt_hash):
+                raise InventoryEvidenceError("MISSING_OBSERVATION", "OVN build receipt mismatch")
+            receipt = json.loads(receipt_path.read_text())
+            if fixture.ovn_image.validate_receipt(receipt, source) != (
+                    fixture.OVN_IMAGE, fixture.OVN_IMAGE_ID):
+                raise InventoryEvidenceError("MISSING_OBSERVATION", "OVN build identity mismatch")
+            self.record("ovn-image-provenance.json", receipt)
+            runtime_images["ovnBase"]["buildReceipt"] = "ovn-image-provenance.json"
         for node in self.workers:
             values = self.docker(
                 "inspect", "--format", "{{.Config.Image}}|{{.Image}}", node
@@ -2942,10 +3007,11 @@ class OperatorInventoryType2(OperatorSecondaryCNI):
                 "incompleteEvidence": "INCOMPLETE; no PASS manifest is emitted",
             },
         }
-        manifest["artifacts"] = evidence_file_manifest(
-            self.directory, sorted(INVENTORY_BASE_ARTIFACTS.union(
-                *(INVENTORY_GAP_ARTIFACTS[case] for case in self.gap_cases)))
-        )
+        artifacts = INVENTORY_BASE_ARTIFACTS.union(
+            *(INVENTORY_GAP_ARTIFACTS[case] for case in self.gap_cases))
+        if receipt_hash:
+            artifacts |= {"ovn-image-provenance.json"}
+        manifest["artifacts"] = evidence_file_manifest(self.directory, sorted(artifacts))
         self.record("inventory-evidence-manifest.json", manifest)
         write_inventory_manifest_checksum(self.directory)
         return manifest
@@ -3183,6 +3249,9 @@ exit "$rc"
                 workload_captures, workload_capture_endpoints
             )
             workload_capture_started = False
+            packet_evidence = json.loads(
+                (self.directory / "inventory-packet-evidence.json").read_text()
+            )
             if "H052" in self.gap_cases:
                 gap = json.loads((self.directory / "inventory-gap-H052.json").read_text())
                 try:
@@ -3192,16 +3261,22 @@ exit "$rc"
                             (self.workers[1], self.workers[0]): 41001,
                         }, gap["pathIdentity"],
                     )
-                    gap["status"] = "OBSERVED_GENEVE_SPEC_DISCREPANCY"
+                    if packet_evidence["status"] != "PASS" or packet_evidence["vni"] != 1000:
+                        raise InventoryEvidenceError(
+                            "ATTRIBUTION_UNCERTAIN", "external VXLAN VNI-1000 packet evidence did not pass",
+                        )
+                    gap["externalPackets"] = {
+                        "status": packet_evidence["status"], "vni": packet_evidence["vni"],
+                        "evidence": "inventory-packet-evidence.json",
+                    }
+                    gap["acceptanceCriterion"] = "native-ovn-geneve-external-evpn-vxlan"
+                    gap["status"] = gap["packets"]["status"]
                 except Exception as error:
                     gap.update(status="FAIL", error=str(error), failureClass=getattr(error, "failure_class", "MISSING_OBSERVATION"))
                     raise
                 finally:
                     self.record("inventory-gap-H052.json", gap)
             self.record("inventory-workload-captures.json", workload_capture_report)
-            packet_evidence = json.loads(
-                (self.directory / "inventory-packet-evidence.json").read_text()
-            )
             linux_after = self.collect_linux_forwarding_counters()
             worker_linux_after = self.collect_worker_linux_state(endpoints)
             workload_after = self.observe_inventory_workload_interfaces(endpoints)
@@ -3681,7 +3756,9 @@ exit "$rc"
                 self.worker(node, "ip", "route", "del", "blackhole", "203.0.113.254/32", "proto", "186")
 
     def run_inventory_authorization_gap(self, endpoints, identities, installation):
+        import inventory_api_outage
         import inventory_trust_cases
+        inventory_api_outage.run(self, endpoints, identities, installation)
         inventory_trust_cases.run_startup_withdrawal(self, endpoints, identities, installation)
         inventory_trust_cases.run_authorization(self, endpoints, identities, installation)
 
@@ -3723,7 +3800,7 @@ exit "$rc"
 
 def inventory_negative_publications(data):
     result = {}
-    for label in ("untrusted-worker", "untrusted-vtep", "untrusted-policy-generation"):
+    for label in ("untrusted-worker", "untrusted-vtep", "untrusted-inventory-revision"):
         candidate = dict(data)
         inventory = json.loads(data["inventory.json"])
         if label == "untrusted-worker":
@@ -3934,7 +4011,7 @@ def verify_inventory_cross_worker_captures(directory, endpoints, identifiers, pa
         "observedGeneveVNIs": sorted({packet.get("vni") for packet in geneve_packets}),
         "expectedVXLANVNI": 1000,
         "protocolClarification": (
-            "This shared OVN NB/SB workload path was observed as Geneve; the inventory VNI-1000 "
+            "This secondary OVN NB/SB workload path was observed as Geneve; the inventory VNI-1000 "
             "VXLAN assertion applies to the separate external FRR path."
         ),
     }

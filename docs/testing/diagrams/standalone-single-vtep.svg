@@ -1,0 +1,148 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1695" height="2318" viewBox="0 0 1695 2318" role="img">
+  <rect width="100%" height="100%" fill="#ffffff" />
+  <title>Standalone Single-VTEP</title>
+  <desc>Time flows downward; each row maps a significant action to a V2 log marker. Arrows group operation boundaries, not individual network packets.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#385a7a" />
+    </marker>
+  </defs>
+  <g font-family="DejaVu Sans, sans-serif" fill="#142b40">
+    <text x="26" y="34" font-size="25" font-weight="bold">Standalone Single-VTEP</text>
+    <text x="26" y="60" font-size="15" fill="#48657c">Action boundary and matching log identifier</text>
+    <text x="26" y="96" font-size="16" font-weight="bold">Action / log marker</text>
+    <rect x="571" y="71" width="178" height="43" rx="8" fill="#edf4fa" stroke="#8ba4b7" />
+    <text x="660" y="97" text-anchor="middle" font-size="13" font-weight="bold">Owner</text>
+    <line x1="660" y1="114" x2="660" y2="2286" stroke="#a9bac8" stroke-dasharray="5 6" />
+    <rect x="771" y="71" width="178" height="43" rx="8" fill="#edf4fa" stroke="#8ba4b7" />
+    <text x="860" y="97" text-anchor="middle" font-size="13" font-weight="bold">Standalone runner</text>
+    <line x1="860" y1="114" x2="860" y2="2286" stroke="#a9bac8" stroke-dasharray="5 6" />
+    <rect x="971" y="71" width="178" height="43" rx="8" fill="#edf4fa" stroke="#8ba4b7" />
+    <text x="1060" y="97" text-anchor="middle" font-size="13" font-weight="bold">OVN chassis</text>
+    <line x1="1060" y1="114" x2="1060" y2="2286" stroke="#a9bac8" stroke-dasharray="5 6" />
+    <rect x="1171" y="71" width="178" height="43" rx="8" fill="#edf4fa" stroke="#8ba4b7" />
+    <text x="1260" y="97" text-anchor="middle" font-size="13" font-weight="bold">EVPN peers / traffic</text>
+    <line x1="1260" y1="114" x2="1260" y2="2286" stroke="#a9bac8" stroke-dasharray="5 6" />
+    <rect x="1371" y="71" width="178" height="43" rx="8" fill="#edf4fa" stroke="#8ba4b7" />
+    <text x="1460" y="97" text-anchor="middle" font-size="13" font-weight="bold">Evidence</text>
+    <line x1="1460" y1="114" x2="1460" y2="2286" stroke="#a9bac8" stroke-dasharray="5 6" />
+    <line x1="24" y1="126" x2="1671" y2="126" stroke="#e1e9ef" />
+    <text x="26" y="146" font-size="15" font-weight="bold">Launch authorized setup</text>
+    <text x="26" y="183" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.PHASE.START/END · phase=setup</text>
+    <line x1="660" y1="162" x2="860" y2="162" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="200" x2="1671" y2="200" stroke="#e1e9ef" />
+    <text x="26" y="220" font-size="15" font-weight="bold">Check independent execution boundary</text>
+    <text x="26" y="257" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.SETUP.CHECKPOINT · stage=execution-boundary-verification</text>
+    <path d="M860,224 h44 v24 H862" fill="none" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="274" x2="1671" y2="274" stroke="#e1e9ef" />
+    <text x="26" y="294" font-size="15" font-weight="bold">Verify inputs before topology changes</text>
+    <text x="26" y="331" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.SETUP.CHECKPOINT · stage=artifact-input-validation</text>
+    <path d="M860,298 h44 v24 H862" fill="none" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="348" x2="1671" y2="348" stroke="#e1e9ef" />
+    <text x="26" y="368" font-size="15" font-weight="bold">Reserve one authorized attempt</text>
+    <text x="26" y="405" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.SETUP.CHECKPOINT · stage=attempt-budget-reservation</text>
+    <path d="M860,372 h44 v24 H862" fill="none" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="422" x2="1671" y2="422" stroke="#e1e9ef" />
+    <text x="26" y="442" font-size="15" font-weight="bold">Start owned topology deployment</text>
+    <text x="26" y="479" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.SETUP.CHECKPOINT · stage=containerlab-deploy</text>
+    <line x1="860" y1="458" x2="1060" y2="458" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="496" x2="1671" y2="496" stroke="#e1e9ef" />
+    <text x="26" y="516" font-size="15" font-weight="bold">Run read-only baseline; observe control plane</text>
+    <text x="26" y="553" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.PHASE.START/END · phase=baseline</text>
+    <line x1="660" y1="532" x2="860" y2="532" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="570" x2="1671" y2="570" stroke="#e1e9ef" />
+    <text x="26" y="590" font-size="15" font-weight="bold">Observe baseline EVPN sessions and routes</text>
+    <text x="26" y="627" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · CONTROL.BASELINE</text>
+    <line x1="860" y1="606" x2="1260" y2="606" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="644" x2="1671" y2="644" stroke="#e1e9ef" />
+    <text x="26" y="664" font-size="15" font-weight="bold">Persist baseline suite and profile results</text>
+    <text x="26" y="701" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.EVIDENCE.WRITTEN · phase=baseline</text>
+    <line x1="860" y1="680" x2="1460" y2="680" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="718" x2="1671" y2="718" stroke="#e1e9ef" />
+    <text x="26" y="738" font-size="15" font-weight="bold">Launch authorized functional execution</text>
+    <text x="26" y="775" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.PHASE.START/END · phase=execute</text>
+    <line x1="660" y1="754" x2="860" y2="754" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="792" x2="1671" y2="792" stroke="#e1e9ef" />
+    <text x="26" y="812" font-size="15" font-weight="bold">Observe baseline EVPN sessions and routes</text>
+    <text x="26" y="849" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · CONTROL.BASELINE</text>
+    <line x1="860" y1="828" x2="1260" y2="828" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="866" x2="1671" y2="866" stroke="#e1e9ef" />
+    <text x="26" y="886" font-size="15" font-weight="bold">Prime workload learning</text>
+    <text x="26" y="923" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · FORWARD.LEARN</text>
+    <line x1="860" y1="902" x2="1060" y2="902" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="940" x2="1671" y2="940" stroke="#e1e9ef" />
+    <text x="26" y="960" font-size="15" font-weight="bold">Observe active GoBGP/FRR EVPN routes and import</text>
+    <text x="26" y="997" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · CONTROL.ACTIVE</text>
+    <line x1="860" y1="976" x2="1260" y2="976" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1014" x2="1671" y2="1014" stroke="#e1e9ef" />
+    <text x="26" y="1034" font-size="15" font-weight="bold">Recheck active control plane in forwarding case</text>
+    <text x="26" y="1071" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · CONTROL.ACTIVE</text>
+    <line x1="860" y1="1050" x2="1260" y2="1050" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1088" x2="1671" y2="1088" stroke="#e1e9ef" />
+    <text x="26" y="1108" font-size="15" font-weight="bold">Observe owned tunnel, FDB and neighbor state</text>
+    <text x="26" y="1145" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · FORWARD.OWNED</text>
+    <line x1="860" y1="1124" x2="1060" y2="1124" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1162" x2="1671" y2="1162" stroke="#e1e9ef" />
+    <text x="26" y="1182" font-size="15" font-weight="bold">Capture and attribute workload forwarding</text>
+    <text x="26" y="1219" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · FORWARD.PACKETS</text>
+    <line x1="860" y1="1198" x2="1260" y2="1198" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1236" x2="1671" y2="1236" stroke="#e1e9ef" />
+    <text x="26" y="1256" font-size="15" font-weight="bold">Remove selected endpoint</text>
+    <text x="26" y="1293" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.REMOVE</text>
+    <line x1="860" y1="1272" x2="1060" y2="1272" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1310" x2="1671" y2="1310" stroke="#e1e9ef" />
+    <text x="26" y="1330" font-size="15" font-weight="bold">Observe withdrawn EVPN routes</text>
+    <text x="26" y="1367" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.WITHDRAW_RIB</text>
+    <line x1="860" y1="1346" x2="1260" y2="1346" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1384" x2="1671" y2="1384" stroke="#e1e9ef" />
+    <text x="26" y="1404" font-size="15" font-weight="bold">Observe owned state after withdrawal</text>
+    <text x="26" y="1441" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.WITHDRAW_STATE</text>
+    <line x1="860" y1="1420" x2="1060" y2="1420" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1458" x2="1671" y2="1458" stroke="#e1e9ef" />
+    <text x="26" y="1478" font-size="15" font-weight="bold">Observe survivor forwarding</text>
+    <text x="26" y="1515" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.SURVIVOR</text>
+    <line x1="860" y1="1494" x2="1260" y2="1494" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1532" x2="1671" y2="1532" stroke="#e1e9ef" />
+    <text x="26" y="1552" font-size="15" font-weight="bold">Observe unrelated witnesses during withdrawal</text>
+    <text x="26" y="1589" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.WITHDRAW_WITNESSES</text>
+    <line x1="860" y1="1568" x2="1060" y2="1568" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1606" x2="1671" y2="1606" stroke="#e1e9ef" />
+    <text x="26" y="1626" font-size="15" font-weight="bold">Recreate selected endpoint</text>
+    <text x="26" y="1663" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.RECREATE</text>
+    <line x1="860" y1="1642" x2="1060" y2="1642" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1680" x2="1671" y2="1680" stroke="#e1e9ef" />
+    <text x="26" y="1700" font-size="15" font-weight="bold">Observe restored EVPN routes</text>
+    <text x="26" y="1737" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.RESTORE_RIB</text>
+    <line x1="860" y1="1716" x2="1260" y2="1716" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1754" x2="1671" y2="1754" stroke="#e1e9ef" />
+    <text x="26" y="1774" font-size="15" font-weight="bold">Observe restored forwarding</text>
+    <text x="26" y="1811" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.RESTORE_PACKETS</text>
+    <line x1="860" y1="1790" x2="1260" y2="1790" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1828" x2="1671" y2="1828" stroke="#e1e9ef" />
+    <text x="26" y="1848" font-size="15" font-weight="bold">Observe restored owned state</text>
+    <text x="26" y="1885" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.RESTORE_STATE</text>
+    <line x1="860" y1="1864" x2="1060" y2="1864" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1902" x2="1671" y2="1902" stroke="#e1e9ef" />
+    <text x="26" y="1922" font-size="15" font-weight="bold">Observe unrelated witnesses after restore</text>
+    <text x="26" y="1959" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.STEP.START/END · ENDPOINT.RESTORE_WITNESSES</text>
+    <line x1="860" y1="1938" x2="1060" y2="1938" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="1976" x2="1671" y2="1976" stroke="#e1e9ef" />
+    <text x="26" y="1996" font-size="15" font-weight="bold">Persist suite and profile results</text>
+    <text x="26" y="2033" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.EVIDENCE.WRITTEN</text>
+    <line x1="860" y1="2012" x2="1460" y2="2012" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="2050" x2="1671" y2="2050" stroke="#e1e9ef" />
+    <text x="26" y="2070" font-size="15" font-weight="bold">Begin ownership-aware cleanup subprocess</text>
+    <text x="26" y="2107" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.CLEANUP.START</text>
+    <line x1="660" y1="2086" x2="860" y2="2086" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="2124" x2="1671" y2="2124" stroke="#e1e9ef" />
+    <text x="26" y="2144" font-size="15" font-weight="bold">Run existing independent acceptance</text>
+    <text x="26" y="2181" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.ACCEPTANCE.START/END</text>
+    <line x1="860" y1="2160" x2="1460" y2="2160" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <line x1="24" y1="2198" x2="1671" y2="2198" stroke="#e1e9ef" />
+    <text x="26" y="2218" font-size="15" font-weight="bold">Cleanup subprocess exits</text>
+    <text x="26" y="2255" font-size="14" font-family="DejaVu Sans Mono, monospace" fill="#005a87">V2.CLEANUP.END</text>
+    <line x1="860" y1="2234" x2="660" y2="2234" stroke="#385a7a" stroke-width="2" marker-end="url(#arrow)" />
+    <text x="26" y="2304" font-size="13" fill="#48657c">START/END = paired boundary; RETURNED does not mean PASS. See the retained raw evidence for acceptance.</text>
+  </g>
+</svg>

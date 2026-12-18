@@ -1,6 +1,6 @@
 # Inventory-gated Operator example. Replace every example identity and address.
 # Administrators must provision the node-local runtime, CNI and speaker
-# configuration, RBAC, reservation bootstrap and shared OVN independently.
+# configuration, RBAC, reservation bootstrap and the OVN deployment independently.
 apiVersion: evpn.romanspb80.github.io/v1alpha1
 kind: EvpnCore
 metadata:

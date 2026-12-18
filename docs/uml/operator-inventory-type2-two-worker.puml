@@ -1,65 +1,74 @@
 @startdot
-digraph Attempt8 {
-  graph [rankdir=TB, bgcolor="#FCFCFD", pad="0.18", nodesep="0.24", ranksep="0.34",
-         splines=ortho, compound=true, newrank=true, outputorder=edgesfirst,
-         fontname="DejaVu Sans", labelloc=t,
-         label=<<FONT POINT-SIZE="16" COLOR="#172B4D"><B>Historical E2E · not v0.1.0 acceptance | Attempt 8 two-worker Type-2</B></FONT><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Inventory-gated · source archive SHA-256: 0d05c1ec554f9f6f4fb5e1f9f8c5558b371589df8a7c4b66cd9b98ba25504cc7</FONT>>];
-  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=9,
-        fontcolor="#172B4D", color="#64748B", fillcolor="white", penwidth=1.1,
-        margin="0.14,0.10"];
-  edge [fontname="DejaVu Sans", fontsize=8, fontcolor="#475569",
-        color="#475569", penwidth=1.2, arrowsize=0.6];
-
-  subgraph cluster_control {
-    label="KUBERNETES MANAGEMENT";
-    labelloc=t; fontsize=8; fontcolor="#64748B";
-    style="rounded,filled"; color="#D8E2ED"; fillcolor="#F8FAFC"; margin=10;
-    api [label=<<B>Kubernetes API</B><BR/><FONT POINT-SIZE="8">worker inventory</FONT>>, fillcolor="#F1F5F9"];
-    operator [label=<<B>EVPN Operator</B><BR/><FONT POINT-SIZE="8">publishes inventory</FONT>>, fillcolor="#FFF4DB"];
-    multus [label=<<B>Multus / EVPN CNI</B><BR/><FONT POINT-SIZE="8">node-local CNI RPC</FONT>>, fillcolor="#FFF4DB"];
-    {rank=same; operator; api; multus;}
-    operator -> api [label="publishes"];
+digraph OperatorTwoWorker {
+  graph [rankdir=LR, bgcolor="white", pad="0.18", nodesep="0.75", ranksep="0.55",
+         splines=polyline, compound=true, newrank=true, outputorder=edgesfirst,
+         fontname="DejaVu Sans", labelloc=b, fontsize=11, fontcolor="#475569",
+         label="Blue dashed: BGP EVPN control plane   |   Green solid: external VXLAN workload forwarding\nGray solid: native OVN/OVS workload forwarding   |   Gray dotted/dashed: OVN state and orchestration"];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12,
+        color="#94A3B8", fontcolor="#17263C", fillcolor="white", margin="0.13,0.10"];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowsize=0.65, color="#94A3B8", fontcolor="#64748B"];
+  subgraph cluster_management {
+    label="Kubernetes control plane";
+    labelloc=t; fontsize=14; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+    style="rounded,filled"; color="#D8E2ED"; fillcolor="#F8FAFC"; margin=20;
+      operator [label="EVPN Operator", fillcolor="#FFF4DB"];
+      api [label="Kubernetes API\nWorker inventory"];
+  operator -> api [style=dotted, color="#94A3B8", label="publishes"];
   }
-
-  subgraph cluster_shared_ovn {
-    label="SHARED OVN CONTROL PLANE";
-    labelloc=t; fontsize=8; fontcolor="#64748B";
-    style="rounded,filled"; color="#D8E2ED"; fillcolor="#F8FAFC"; margin=10;
-    nbdb [shape=cylinder, label=<<B>OVN NBDB / SBDB</B><BR/><FONT POINT-SIZE="8">one shared control plane</FONT>>,
-          fillcolor="#FFF7E7", color="#D99A22"];
-    worker_a [label=<<B>WORKER A · distinct Kubernetes node / OVN chassis</B><BR/><FONT POINT-SIZE="8">Workload 10.244.240.11 · MAC ...:11</FONT><BR/><FONT POINT-SIZE="8">Node-Agent · inventory accepted · Type-2 loops</FONT><BR/><FONT POINT-SIZE="8">GoBGP attested · router ID .2</FONT><BR/><FONT POINT-SIZE="8">Owned Netlink FDB / neighbors · OVN/OVS forwarding</FONT>>,
-              fillcolor="#DEEDFF", color="#4F86BF"];
-    worker_b [label=<<B>WORKER B · distinct Kubernetes node / OVN chassis</B><BR/><FONT POINT-SIZE="8">Workload 10.244.240.12 · MAC ...:12</FONT><BR/><FONT POINT-SIZE="8">Node-Agent · inventory accepted · Type-2 loops</FONT><BR/><FONT POINT-SIZE="8">GoBGP attested · router ID .3</FONT><BR/><FONT POINT-SIZE="8">Owned Netlink FDB / neighbors · OVN/OVS forwarding</FONT>>,
-              fillcolor="#DEEDFF", color="#4F86BF"];
-    {rank=same; worker_a; worker_b;}
-    nbdb -> worker_a [color="#64748B", label="OVN state"];
-    nbdb -> worker_b [color="#64748B"];
+  subgraph cluster_ovn {
+    label="OVN domain";
+    labelloc=t; fontsize=14; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+    style="rounded,filled"; color="#A9C6E5"; fillcolor="#F3F8FF"; margin=20;
+      db [label="OVN NBDB / SBDB", shape=cylinder, fillcolor="#FFF7E7", color="#D99A22"];
+  subgraph cluster_a {
+    label="Worker A · OVN chassis";
+      labelloc=t; fontsize=12; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+      style="rounded,filled"; color="#B9C9DA"; fillcolor="white"; margin=14;
+      agent_a [label="Node-Agent A\nInventory acceptance"];
+      speaker_a [label="GoBGP speaker A"];
+      state_a [label="Linux integration state\nOwned FDB / neighbors"];
+      vtep_a [label="OVN/OVS VTEP A"];
+      pod_a [label="Workload A\nOVN endpoint"];
+  agent_a -> speaker_a [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="Type-2 RIB"];
+  agent_a -> state_a [style=dotted, color="#94A3B8"];
+  state_a -> vtep_a [style=dotted, color="#94A3B8", dir=both];
+  pod_a -> vtep_a [dir=both, color="#64748B", fontcolor="#475569", penwidth=1.5];
+    {rank=same; speaker_a; vtep_a;}
+    }
+  // The dotted edge terminates at the chassis boundary, not the speaker.
+  db -> agent_a [style=dotted, color="#94A3B8", lhead=cluster_a];
+  subgraph cluster_b {
+    label="Worker B · OVN chassis";
+      labelloc=t; fontsize=12; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+      style="rounded,filled"; color="#B9C9DA"; fillcolor="white"; margin=14;
+      agent_b [label="Node-Agent B\nInventory acceptance"];
+      speaker_b [label="GoBGP speaker B"];
+      state_b [label="Linux integration state\nOwned FDB / neighbors"];
+      vtep_b [label="OVN/OVS VTEP B"];
+      pod_b [label="Workload B\nOVN endpoint"];
+  agent_b -> speaker_b [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="Type-2 RIB"];
+  agent_b -> state_b [style=dotted, color="#94A3B8"];
+  state_b -> vtep_b [style=dotted, color="#94A3B8", dir=both];
+  pod_b -> vtep_b [dir=both, color="#64748B", fontcolor="#475569", penwidth=1.5];
+    {rank=same; speaker_b; vtep_b;}
+    }
+  db -> agent_b [style=dotted, color="#94A3B8", lhead=cluster_b];
   }
-
   subgraph cluster_external {
-    label="EXTERNAL EVPN ENDPOINT";
-    labelloc=t; fontsize=8; fontcolor="#64748B";
-    style="rounded,filled"; color="#D8E2ED"; fillcolor="#F8FAFC"; margin=10;
-    frr [label=<<B>FRR speaker / VTEP</B><BR/><FONT POINT-SIZE="8">198.18.30.4 · VNI 1000</FONT>>];
-    endpoint [label=<<B>External Linux endpoint</B><BR/><FONT POINT-SIZE="8">10.244.240.30 · MAC ...:30</FONT>>];
-    {rank=same; frr; endpoint;}
-    frr -> endpoint [style=invis, weight=8];
+    label="External EVPN domain";
+    labelloc=t; fontsize=14; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+    style="rounded,filled"; color="#A9C6E5"; fillcolor="#F3F8FF"; margin=20;
+      peer [label="FRR speaker"];
+      external_vtep [label="External VTEP"];
+      remote [label="External workload"];
+    {rank=same; peer; external_vtep;}
+  external_vtep -> remote [dir=both, color="#64748B", fontcolor="#475569", penwidth=1.5];
   }
-
-  note [shape=note, style="filled", color="#D8E2ED", fillcolor="#F8FAFC", fontsize=8,
-        label="Bidirectional workload ↔ external IPv4 forwarding asserted for each worker.\nShared OVN Geneve, worker-to-worker forwarding, restart, withdrawal and recovery were not asserted."];
-
-  multus -> nbdb [style=invis, weight=40];
-  operator -> worker_a [color="#2563EB", label="inventory assignment"];
-  operator -> worker_b [color="#2563EB"];
-  worker_a -> api [color="#2563EB", label="authenticated acceptance"];
-  worker_b -> api [color="#2563EB"];
-  multus -> worker_a [color="#2563EB", label="CNI"];
-  multus -> worker_b [color="#2563EB"];
-  worker_a -> frr [dir=both, color="#2563EB", label="EVPN Type-2"];
-  worker_b -> frr [dir=both, color="#2563EB"];
-  worker_a -> endpoint [dir=both, color="#15803D", label="bidirectional IPv4"];
-  worker_b -> endpoint [dir=both, color="#15803D"];
-  endpoint -> note [style=invis];
+  api -> agent_a [style=dotted, color="#94A3B8", dir=both, label="inventory / acknowledgment"];
+  speaker_a -> peer [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="BGP EVPN Type-2"];
+  vtep_a -> external_vtep [dir=both, color="#15803D", fontcolor="#15803D", penwidth=2, label="VXLAN A"];
+  api -> agent_b [style=dotted, color="#94A3B8", dir=both];
+  speaker_b -> peer [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8"];
+  vtep_b -> external_vtep [dir=both, color="#15803D", fontcolor="#15803D", penwidth=2, label="VXLAN B"];
 }
 @enddot

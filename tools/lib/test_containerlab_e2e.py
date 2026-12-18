@@ -125,6 +125,40 @@ class ContainerlabTests(unittest.TestCase):
                 LAB.up(self.directory)
         self.assertEqual(LAB.load(self.directory)["phase"], "reserved")
 
+    def test_partial_deploy_removes_only_the_exact_owned_empty_management_network(self):
+        for mutation in ("unchanged", "replaced", "foreign-member"):
+            objects = self.objects()
+            bridge = objects["network", self.state["network"]]
+            objects = {("network", self.state["network"]): bridge}
+            bridge["Containers"] = {}
+            calls = []
+
+            def command(args, **kwargs):
+                calls.append(args)
+                if args[:3] == ["docker", "network", "rm"]:
+                    self.assertEqual(args[-1], "f" * 64)
+                    objects.pop(("network", self.state["network"]))
+                return subprocess.CompletedProcess(args, 0, "", "")
+
+            with self.subTest(mutation=mutation), \
+                    patch.object(LAB, "STATE_ROOT", Path(self.temporary.name)), \
+                    patch.object(LAB, "inspect", side_effect=lambda kind, name: objects.get((kind, name))), \
+                    patch.object(LAB, "command", side_effect=command):
+                self.state["phase"] = "deploying"
+                self.owned(objects)
+                if mutation == "replaced":
+                    bridge["Id"] = "a" * 64
+                elif mutation == "foreign-member":
+                    bridge["Containers"] = {"foreign-container": {}}
+                if mutation == "unchanged":
+                    LAB.down(self.directory)
+                    self.assertEqual(LAB.load(self.directory)["phase"], "down")
+                    self.assertIn(["docker", "network", "rm", "f" * 64], calls)
+                else:
+                    with self.assertRaises(LAB.LabError):
+                        LAB.down(self.directory)
+                    self.assertFalse(any(args[:3] == ["docker", "network", "rm"] for args in calls))
+
     def test_deploy_failure_keeps_partial_receipts_for_scoped_cleanup(self):
         calls = []
         objects = self.objects()

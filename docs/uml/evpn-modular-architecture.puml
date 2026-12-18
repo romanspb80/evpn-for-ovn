@@ -1,6 +1,6 @@
 @startdot
 digraph Modules {
-  graph [rankdir=TB, bgcolor="#FCFCFD", pad="0.22", nodesep="0.24", ranksep="0.38",
+  graph [rankdir=TB, bgcolor="white", pad="0.22", nodesep="0.24", ranksep="0.38",
          splines=ortho, compound=true, newrank=true, outputorder=edgesfirst,
          fontname="DejaVu Sans", labelloc=t,
          label=<<FONT POINT-SIZE="17" COLOR="#172B4D"><B>EVPN-for-OVN | implemented logical responsibilities</B></FONT><BR/><FONT POINT-SIZE="9" COLOR="#64748B">Groups describe source responsibilities, not standalone services or package boundaries</FONT>>];
@@ -44,7 +44,7 @@ digraph Modules {
     style="rounded,filled"; color="#D8E2ED"; fillcolor="#F8FAFC"; margin=12;
     bgp_adapter [label=<<B>GoBGP route adapter</B><BR/><FONT POINT-SIZE="8">RIB snapshots · AddPath UUID · exact withdrawal</FONT>>, fillcolor="#E8F1FF"];
     netlink [label=<<B>Netlink-Programmed</B><BR/><FONT POINT-SIZE="8">primary · owned Linux integration state</FONT>>, fillcolor="#E8F1FF"];
-    ovsdb [label=<<B>OVSDB-Programmed</B><BR/><FONT POINT-SIZE="8">maintenance / testing only</FONT><BR/><FONT POINT-SIZE="8">outside v0.1.0 deployment</FONT>>, fillcolor="#FFF2DE"];
+    ovsdb [label=<<B>OVSDB-Programmed</B><BR/><FONT POINT-SIZE="8">maintenance / testing only</FONT><BR/><FONT POINT-SIZE="8">outside deployment</FONT>>, fillcolor="#FFF2DE"];
     {rank=same; bgp_adapter; netlink; ovsdb;}
     bgp_adapter -> netlink -> ovsdb [style=invis, weight=15];
   }

@@ -1,0 +1,1008 @@
+{
+  "description": "Offline regression from 014C.7 engineering observations. Active RIBs are original JSON data; sessions are baseline observations; importStatusProjection uses selected endpoint route fields from post-execute import ownership journals, not a contemporaneous import-status observation or acceptance evidence.",
+  "frrRib": {
+    "198.18.10.2:1000": {
+      "[2]:[0]:[48]:[02:00:00:fb:00:0a]:[32]:[10.200.1.10]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "RT:64512:1000 ET:8"
+              },
+              "ip": "10.200.1.10",
+              "ipLen": 32,
+              "locPrf": 100,
+              "mac": "02:00:00:fb:00:0a",
+              "macLen": 48,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "ovn-a",
+                  "ip": "198.18.10.2",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "internal",
+              "peerId": "198.18.10.2",
+              "routeType": 2,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 0
+            }
+          ]
+        ],
+        "prefix": "[2]:[0]:[48]:[02:00:00:fb:00:0a]:[32]:[10.200.1.10]",
+        "prefixLen": 352
+      },
+      "[2]:[0]:[48]:[02:00:00:fb:00:0b]:[32]:[10.200.1.11]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "RT:64512:1000 ET:8"
+              },
+              "ip": "10.200.1.11",
+              "ipLen": 32,
+              "locPrf": 100,
+              "mac": "02:00:00:fb:00:0b",
+              "macLen": 48,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "ovn-a",
+                  "ip": "198.18.10.2",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "internal",
+              "peerId": "198.18.10.2",
+              "routeType": 2,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 0
+            }
+          ]
+        ],
+        "prefix": "[2]:[0]:[48]:[02:00:00:fb:00:0b]:[32]:[10.200.1.11]",
+        "prefixLen": 352
+      },
+      "numRoutes": 2,
+      "rd": "198.18.10.2:1000"
+    },
+    "198.18.20.2:1000": {
+      "[2]:[0]:[48]:[02:00:00:fb:00:14]:[32]:[10.200.1.20]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "RT:64512:1000 ET:8"
+              },
+              "ip": "10.200.1.20",
+              "ipLen": 32,
+              "locPrf": 100,
+              "mac": "02:00:00:fb:00:14",
+              "macLen": 48,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "ovn-b",
+                  "ip": "198.18.20.2",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "internal",
+              "peerId": "198.18.20.2",
+              "routeType": 2,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 0
+            }
+          ]
+        ],
+        "prefix": "[2]:[0]:[48]:[02:00:00:fb:00:14]:[32]:[10.200.1.20]",
+        "prefixLen": 352
+      },
+      "numRoutes": 1,
+      "rd": "198.18.20.2:1000"
+    },
+    "64512:1000": {
+      "[2]:[0]:[48]:[02:00:00:fb:00:65]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "ET:8 RT:64512:1000"
+              },
+              "mac": "02:00:00:fb:00:65",
+              "macLen": 48,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "external",
+                  "ip": "198.18.10.4",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "external",
+              "peerId": "(unspec)",
+              "routeType": 2,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 32768
+            }
+          ]
+        ],
+        "prefix": "[2]:[0]:[48]:[02:00:00:fb:00:65]",
+        "prefixLen": 352
+      },
+      "[2]:[0]:[48]:[02:00:00:fb:00:65]:[32]:[10.200.1.101]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "ET:8 RT:64512:1000"
+              },
+              "ip": "10.200.1.101",
+              "ipLen": 32,
+              "mac": "02:00:00:fb:00:65",
+              "macLen": 48,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "external",
+                  "ip": "198.18.10.4",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "external",
+              "peerId": "(unspec)",
+              "routeType": 2,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 32768
+            }
+          ]
+        ],
+        "prefix": "[2]:[0]:[48]:[02:00:00:fb:00:65]:[32]:[10.200.1.101]",
+        "prefixLen": 352
+      },
+      "[2]:[0]:[48]:[86:0a:34:bd:0e:d4]:[128]:[fe80::7477:9fff:fe30:b180]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "ET:8 RT:64512:1000 Default Gateway ND:Router Flag"
+              },
+              "ip": "fe80::7477:9fff:fe30:b180",
+              "ipLen": 128,
+              "mac": "86:0a:34:bd:0e:d4",
+              "macLen": 48,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "external",
+                  "ip": "198.18.10.4",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "external",
+              "peerId": "(unspec)",
+              "routeType": 2,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 32768
+            }
+          ]
+        ],
+        "prefix": "[2]:[0]:[48]:[86:0a:34:bd:0e:d4]:[128]:[fe80::7477:9fff:fe30:b180]",
+        "prefixLen": 352
+      },
+      "[3]:[0]:[32]:[198.18.10.4]": {
+        "flags": {
+          "bestPathExists": true
+        },
+        "multiPathCount": 1,
+        "pathCount": 1,
+        "paths": [
+          [
+            {
+              "bestpath": true,
+              "ethTag": 0,
+              "extendedCommunity": {
+                "string": "ET:8 RT:64512:1000"
+              },
+              "ip": "198.18.10.4",
+              "ipLen": 32,
+              "nexthops": [
+                {
+                  "afi": "ipv4",
+                  "hostname": "external",
+                  "ip": "198.18.10.4",
+                  "used": true
+                }
+              ],
+              "origin": "IGP",
+              "path": "",
+              "pathFrom": "external",
+              "peerId": "(unspec)",
+              "routeType": 3,
+              "selectionReason": "First path received",
+              "valid": true,
+              "weight": 32768
+            }
+          ]
+        ],
+        "prefix": "[3]:[0]:[32]:[198.18.10.4]",
+        "prefixLen": 352
+      },
+      "numRoutes": 4,
+      "rd": "64512:1000"
+    },
+    "numPaths": 7,
+    "numPrefix": 7
+  },
+  "gobgpRibBySpeaker": {
+    "speaker-a": {
+      "[type:macadv][rd:198.18.10.2:1000][etag:0][mac:02:00:00:fb:00:0a][ip:10.200.1.10]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087356,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                },
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                }
+              ]
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.10.2",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 2,
+                    "value": {
+                      "esi": "single-homed",
+                      "etag": 0,
+                      "ip": "10.200.1.10",
+                      "labels": [
+                        1000
+                      ],
+                      "mac": "02:00:00:fb:00:0a",
+                      "rd": {
+                        "admin": "198.18.10.2",
+                        "assigned": 1000,
+                        "type": 1
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 2,
+            "value": {
+              "esi": "single-homed",
+              "etag": 0,
+              "ip": "10.200.1.10",
+              "labels": [
+                1000
+              ],
+              "mac": "02:00:00:fb:00:0a",
+              "rd": {
+                "admin": "198.18.10.2",
+                "assigned": 1000,
+                "type": 1
+              }
+            }
+          },
+          "stale": false
+        }
+      ],
+      "[type:macadv][rd:198.18.10.2:1000][etag:0][mac:02:00:00:fb:00:0b][ip:10.200.1.11]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087357,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                },
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                }
+              ]
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.10.2",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 2,
+                    "value": {
+                      "esi": "single-homed",
+                      "etag": 0,
+                      "ip": "10.200.1.11",
+                      "labels": [
+                        1000
+                      ],
+                      "mac": "02:00:00:fb:00:0b",
+                      "rd": {
+                        "admin": "198.18.10.2",
+                        "assigned": 1000,
+                        "type": 1
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 2,
+            "value": {
+              "esi": "single-homed",
+              "etag": 0,
+              "ip": "10.200.1.11",
+              "labels": [
+                1000
+              ],
+              "mac": "02:00:00:fb:00:0b",
+              "rd": {
+                "admin": "198.18.10.2",
+                "assigned": 1000,
+                "type": 1
+              }
+            }
+          },
+          "stale": false
+        }
+      ],
+      "[type:macadv][rd:64512:1000][etag:0][mac:02:00:00:fb:00:65][ip:10.200.1.101]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087416,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "as_paths": [],
+              "type": 2
+            },
+            {
+              "type": 5,
+              "value": 100
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                },
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                }
+              ]
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.10.4",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 2,
+                    "value": {
+                      "esi": "single-homed",
+                      "etag": 0,
+                      "ip": "10.200.1.101",
+                      "labels": [
+                        1000
+                      ],
+                      "mac": "02:00:00:fb:00:65",
+                      "rd": {
+                        "admin": 64512,
+                        "assigned": 1000,
+                        "type": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 2,
+            "value": {
+              "esi": "single-homed",
+              "etag": 0,
+              "ip": "10.200.1.101",
+              "labels": [
+                1000
+              ],
+              "mac": "02:00:00:fb:00:65",
+              "rd": {
+                "admin": 64512,
+                "assigned": 1000,
+                "type": 0
+              }
+            }
+          },
+          "peer-address": "198.18.10.4",
+          "peer-id": "198.18.10.4",
+          "stale": false
+        }
+      ],
+      "[type:macadv][rd:64512:1000][etag:0][mac:02:00:00:fb:00:65][ip:invalid IP]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087349,
+          "attrs": null,
+          "best": true,
+          "nlri": null,
+          "peer-address": "198.18.10.4",
+          "peer-id": "198.18.10.4",
+          "stale": false
+        }
+      ],
+      "[type:multicast][rd:64512:1000][etag:0][ip:198.18.10.4]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087349,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "as_paths": [],
+              "type": 2
+            },
+            {
+              "type": 5,
+              "value": 100
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                },
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                }
+              ]
+            },
+            {
+              "is-leaf-info-required": false,
+              "label": 1000,
+              "tunnel-id": "198.18.10.4",
+              "tunnel-type": 6,
+              "type": 22
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.10.4",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 3,
+                    "value": {
+                      "etag": 0,
+                      "ip": "198.18.10.4",
+                      "rd": {
+                        "admin": 64512,
+                        "assigned": 1000,
+                        "type": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 3,
+            "value": {
+              "etag": 0,
+              "ip": "198.18.10.4",
+              "rd": {
+                "admin": 64512,
+                "assigned": 1000,
+                "type": 0
+              }
+            }
+          },
+          "peer-address": "198.18.10.4",
+          "peer-id": "198.18.10.4",
+          "stale": false
+        }
+      ]
+    },
+    "speaker-b": {
+      "[type:macadv][rd:198.18.20.2:1000][etag:0][mac:02:00:00:fb:00:14][ip:10.200.1.20]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087369,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                },
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                }
+              ]
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.20.2",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 2,
+                    "value": {
+                      "esi": "single-homed",
+                      "etag": 0,
+                      "ip": "10.200.1.20",
+                      "labels": [
+                        1000
+                      ],
+                      "mac": "02:00:00:fb:00:14",
+                      "rd": {
+                        "admin": "198.18.20.2",
+                        "assigned": 1000,
+                        "type": 1
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 2,
+            "value": {
+              "esi": "single-homed",
+              "etag": 0,
+              "ip": "10.200.1.20",
+              "labels": [
+                1000
+              ],
+              "mac": "02:00:00:fb:00:14",
+              "rd": {
+                "admin": "198.18.20.2",
+                "assigned": 1000,
+                "type": 1
+              }
+            }
+          },
+          "stale": false
+        }
+      ],
+      "[type:macadv][rd:64512:1000][etag:0][mac:02:00:00:fb:00:65][ip:10.200.1.101]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087416,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "as_paths": [],
+              "type": 2
+            },
+            {
+              "type": 5,
+              "value": 100
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                },
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                }
+              ]
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.10.4",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 2,
+                    "value": {
+                      "esi": "single-homed",
+                      "etag": 0,
+                      "ip": "10.200.1.101",
+                      "labels": [
+                        1000
+                      ],
+                      "mac": "02:00:00:fb:00:65",
+                      "rd": {
+                        "admin": 64512,
+                        "assigned": 1000,
+                        "type": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 2,
+            "value": {
+              "esi": "single-homed",
+              "etag": 0,
+              "ip": "10.200.1.101",
+              "labels": [
+                1000
+              ],
+              "mac": "02:00:00:fb:00:65",
+              "rd": {
+                "admin": 64512,
+                "assigned": 1000,
+                "type": 0
+              }
+            }
+          },
+          "peer-address": "198.18.20.4",
+          "peer-id": "198.18.10.4",
+          "stale": false
+        }
+      ],
+      "[type:macadv][rd:64512:1000][etag:0][mac:02:00:00:fb:00:65][ip:invalid IP]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087361,
+          "attrs": null,
+          "best": true,
+          "nlri": null,
+          "peer-address": "198.18.20.4",
+          "peer-id": "198.18.10.4",
+          "stale": false
+        }
+      ],
+      "[type:multicast][rd:64512:1000][etag:0][ip:198.18.10.4]": [
+        {
+          "Family": 0,
+          "LocalID": 0,
+          "RemoteID": 0,
+          "age": 1797087361,
+          "attrs": [
+            {
+              "type": 1,
+              "value": 0
+            },
+            {
+              "as_paths": [],
+              "type": 2
+            },
+            {
+              "type": 5,
+              "value": 100
+            },
+            {
+              "type": 16,
+              "value": [
+                {
+                  "subtype": 12,
+                  "tunnel_type": 8,
+                  "type": 3
+                },
+                {
+                  "subtype": 2,
+                  "type": 0,
+                  "value": "64512:1000"
+                }
+              ]
+            },
+            {
+              "is-leaf-info-required": false,
+              "label": 1000,
+              "tunnel-id": "198.18.10.4",
+              "tunnel-type": 6,
+              "type": 22
+            },
+            {
+              "afi": 25,
+              "nexthop": "198.18.10.4",
+              "safi": 70,
+              "type": 14,
+              "value": [
+                {
+                  "ID": 0,
+                  "NLRI": {
+                    "type": 3,
+                    "value": {
+                      "etag": 0,
+                      "ip": "198.18.10.4",
+                      "rd": {
+                        "admin": 64512,
+                        "assigned": 1000,
+                        "type": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "best": true,
+          "nlri": {
+            "type": 3,
+            "value": {
+              "etag": 0,
+              "ip": "198.18.10.4",
+              "rd": {
+                "admin": 64512,
+                "assigned": 1000,
+                "type": 0
+              }
+            }
+          },
+          "peer-address": "198.18.20.4",
+          "peer-id": "198.18.10.4",
+          "stale": false
+        }
+      ]
+    }
+  },
+  "importStatusProjection": {
+    "speaker-a": {
+      "Snapshot": {
+        "Endpoints": [
+          {
+            "IP": "10.200.1.101",
+            "MAC": "02:00:00:fb:00:65",
+            "Routes": [
+              {
+                "Route": {
+                  "Encapsulation": [
+                    "vxlan"
+                  ],
+                  "Labels": [
+                    1000
+                  ],
+                  "NextHop": "198.18.10.4",
+                  "RD": "64512:1000",
+                  "RouteTargets": [
+                    "64512:1000"
+                  ]
+                }
+              },
+              {
+                "Route": {
+                  "Encapsulation": [
+                    "vxlan"
+                  ],
+                  "Labels": [
+                    1000
+                  ],
+                  "NextHop": "198.18.10.4",
+                  "RD": "64512:1000",
+                  "RouteTargets": [
+                    "64512:1000"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "speaker-b": {
+      "Snapshot": {
+        "Endpoints": [
+          {
+            "IP": "10.200.1.101",
+            "MAC": "02:00:00:fb:00:65",
+            "Routes": [
+              {
+                "Route": {
+                  "Encapsulation": [
+                    "vxlan"
+                  ],
+                  "Labels": [
+                    1000
+                  ],
+                  "NextHop": "198.18.10.4",
+                  "RD": "64512:1000",
+                  "RouteTargets": [
+                    "64512:1000"
+                  ]
+                }
+              },
+              {
+                "Route": {
+                  "Encapsulation": [
+                    "vxlan"
+                  ],
+                  "Labels": [
+                    1000
+                  ],
+                  "NextHop": "198.18.10.4",
+                  "RD": "64512:1000",
+                  "RouteTargets": [
+                    "64512:1000"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "runID": "evpn-014c7-20261212T145421Z",
+  "sessions": {
+    "speaker-a": {
+      "evpnFamilyReady": true,
+      "peer": "198.18.10.4",
+      "peerASN": null,
+      "sessionState": 6
+    },
+    "speaker-b": {
+      "evpnFamilyReady": true,
+      "peer": "198.18.20.4",
+      "peerASN": null,
+      "sessionState": 6
+    }
+  },
+  "sourceArchiveSHA256": "d53becb77bb160e03e03cfc1f1e2882832cee3f2e0e23489b398472443bc3d0a",
+  "sourceSHA256": {
+    "evidence/active-clab-evpn-lab-b-ovn-a-gobgp-rib.json": "7b13390d16e07bb046d7759aa8436ec4fce19f05b0b05e33c9dbd22a51431fcb",
+    "evidence/active-clab-evpn-lab-b-ovn-b-gobgp-rib.json": "111e9f1c287cf53541c69fec041e4e9dc198a849acebe367f60aa190298bf7d1",
+    "evidence/active-external-frr-rib.json": "99fca6e1a783e0b527ab61db849ff65d3df792a74d53236b7a71e39df7d4eb03",
+    "evidence/baseline-control-plane.json": "2fce54fe2c6ebf38ba765ada315acd8999279a1d2e3651663efee806e78f082b",
+    "import-ownership-a-after-execute.json": "ad221f4363ebe943eda303f4dd4016236b5e63bce253fac2407c32cef41d9312",
+    "import-ownership-b-after-execute.json": "0b01699e12ef0e29c4b8be4b7f8372338b8cd34b224e0458d93845c9d6b19f14"
+  }
+}

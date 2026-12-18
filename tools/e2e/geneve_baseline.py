@@ -11,10 +11,11 @@ import subprocess
 import time
 
 import containerlab as lab
+import build_provenance
+import ovn_image
 
 
-OVN_IMAGE = "evpn4ovn/ovn-ovs:kind-26.09"
-OVN_ID = "sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505"
+OVN_IMAGE, OVN_ID = ovn_image.selection()
 CASES = (
     "local_inputs", "two_ready_workers", "independent_ovs_controllers",
     "distinct_geneve_chassis", "shared_local_switch", "exact_bindings",
@@ -150,6 +151,7 @@ class Baseline:
         raise lab.LabError(message)
 
     def inputs(self):
+        build_provenance.prepare(self.directory, lab.ROOT)
         require(not (lab.STATE_ROOT / "active.json").exists(),
                 "retained lab requires scoped teardown before starting")
         for binary in ("kind", "docker", "containerlab", "python3"):
@@ -161,13 +163,11 @@ class Baseline:
         self.command(["docker", "image", "inspect", lab.NODE_IMAGE], "kind-image")
         self.command(["kind", "version"], "kind-version")
         self.command(["uname", "-a"], "kernel-version")
-        self.command(["git", "-C", str(lab.ROOT), "rev-parse", "HEAD"], "source-head")
-        self.command(["git", "-C", str(lab.ROOT), "diff"], "source-diff")
-        self.command(["git", "-C", str(lab.ROOT), "status", "--porcelain=v1"], "source-status")
         source = self.directory / "source"
         source.mkdir()
         hashes = {}
-        for relative in ("tools/e2e/containerlab.py", "tools/e2e/geneve_baseline.py",
+        for relative in ("tools/e2e/containerlab.py", "tools/e2e/ovn_image.py",
+                         "tools/e2e/geneve_baseline.py",
                          "tools/e2e/test_geneve_baseline.py", "tools/run-operator-type2-e2e.sh",
                          "deploy/containerlab/topologies/kind-two-worker.yaml"):
             data = (lab.ROOT / relative).read_bytes()
@@ -194,8 +194,8 @@ class Baseline:
                 require("node-role.kubernetes.io/control-plane" not in node["metadata"]["labels"],
                         "expected worker is a control-plane node")
         self.nodes = {n["metadata"]["name"]: n["metadata"]["uid"] for n in nodes}
-        self.command(["kind", "load", "docker-image", "--name", self.cluster, OVN_IMAGE],
-                     "load-ovn-image")
+        observed = ovn_image.load_kind_image(OVN_IMAGE, OVN_ID, self.cluster, sorted(expected))
+        lab.write(self.directory / "ovn-kind-image-identity.json", observed)
 
     def ovs(self):
         self.k("create", "namespace", "geneve-test")

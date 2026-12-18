@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Historical H1: independently checked drain before owner destruction."""
+"""Historical H1: independently checked final drain before owner destruction.
+
+H1 is a separate lifecycle evidence contract, not generic V2 cleanup or a
+deployment profile. See docs/testing/terminology.md.
+"""
 
 import argparse
 import copy

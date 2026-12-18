@@ -2,7 +2,7 @@
 
 For researchers and evidence reviewers, not installation guidance.
 Historical results establish only their recorded fixture, inputs and checks;
-they do not certify the current v0.1.0 tree. Use the
+they do not certify the current candidate. Use the
 [Testing Guide](../../../TESTING_GUIDE.md) for current procedures and the
 [capability matrix](../../project/capability-matrix.md) for release maturity.
 
@@ -85,27 +85,29 @@ do not run their recipes against shared infrastructure.
 ## Earlier release-snapshot provenance
 
 The earlier release commit
-[`7d54a4f0f2b23912d51a0ec3085e60606f797a53`](https://github.com/romanspb80/evpn-for-ovn/tree/7d54a4f0f2b23912d51a0ec3085e60606f797a53)
+`7d54a4f0f2b23912d51a0ec3085e60606f797a53`
 preserves additional records removed from current-facing pages during
-documentation consolidation. The reconciliation candidate retains this commit
-in its ancestry; these links identify immutable records, not new test results.
+documentation consolidation. The object is absent from the reviewed repository archive. The paths below
+identify previously recorded historical material, not verified public links
+or new test results. Retain the identifiers without claiming availability.
 
 | Immutable record | Historical evidence retained |
 |---|---|
-| [Release record](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/docs/release/v0.1.0.md) | Pre-curation source archive SHA-256, bounded CNI and external Type-2 acceptance summaries, separate agent/speaker recovery, synthetic foreign-state witness, forty VXLAN captures, containerd/`ctr` revision and binary identity, and failed image-transfer attempt followed by exact-digest verification. |
-| [Testing scope](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/TESTING_GUIDE.md#live-test-scope) | Original per-scenario results and boundaries, including four additional Geneve captures and root transport tests without skips. |
-| [Containerlab observations](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/deploy/containerlab/README.md) | Historical host tools, VM resources, guest/kernel versions and secondary-CNI fixture scope; not platform minimums or general compatibility. |
-| [VM input record](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/docs/testing/vm-e2e-lab.md#host-prerequisites) | Historical base-box archive SHA-256 and cached disk fingerprint, with trust and reacquisition requirements. |
-| [Model and licensing record](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/docs/release/licensing.md) | Official OVN schema/license hashes, all 40 generated outputs matching, version-specific license mappings, package-graph results and historical cache inventories; not a new distribution-specific licensing audit. |
-| [Provider input](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/docs/architecture/runtime-dependencies.md#pinned-provider-input) / [FRR input and observations](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/frr/README.md) | Provider manifest digest and image-config identity, maintained FRR image-pin references and recorded runtime version. |
-| [Bare-speaker fixture](https://github.com/romanspb80/evpn-for-ovn/blob/7d54a4f0f2b23912d51a0ec3085e60606f797a53/tests/e2e/type2-fixture/README.md) | Historical FRR 8.4 privilege observations and control-plane-only scope, distinct from later Framework/CNI inputs. |
+| Release record (`docs/release/v0.1.0.md`) | Pre-curation source archive SHA-256, bounded CNI and external Type-2 acceptance summaries, separate agent/speaker recovery, synthetic foreign-state witness, forty VXLAN captures, containerd/`ctr` revision and binary identity, and failed image-transfer attempt followed by exact-digest verification. |
+| Testing scope (`TESTING_GUIDE.md#live-test-scope`) | Original per-scenario results and boundaries, including four additional Geneve captures and root transport tests without skips. |
+| Containerlab observations (`deploy/containerlab/README.md`) | Historical host tools, VM resources, guest/kernel versions and secondary-CNI fixture scope; not platform minimums or general compatibility. |
+| VM input record (`docs/testing/vm-e2e-lab.md#host-prerequisites`) | Historical base-box archive SHA-256 and cached disk fingerprint, with trust and reacquisition requirements. |
+| Model and licensing record (`docs/release/licensing.md`) | Official OVN schema/license hashes, all 40 generated outputs matching, version-specific license mappings, package-graph results and historical cache inventories; not a new distribution-specific licensing audit. |
+| Provider input (`docs/architecture/runtime-dependencies.md#pinned-provider-input`) / FRR input and observations (`frr/README.md`) | Provider manifest digest and image-config identity, maintained FRR image-pin references and recorded runtime version. |
+| Bare-speaker fixture (`tests/e2e/type2-fixture/README.md`) | Historical FRR 8.4 privilege observations and control-plane-only scope, distinct from later Framework/CNI inputs. |
 
 The release record identifies pre-curation source archive SHA-256
 `6fbd14bf0b9ff23b842ba9a4fe11715208b85b59599890da9027ebf53d8f22ec`.
 That archive identity is not the Git tree or commit identity of this candidate.
-The linked reports do not establish fresh forwarding, lifecycle acceptance,
+The recorded reports do not establish fresh forwarding, lifecycle acceptance,
 portable availability of private PCAPs, or equivalence of later harnesses.
-Inspect any record locally with `git show 7d54a4f0f2b23912d51a0ec3085e60606f797a53:<path>`;
+If the original object is recovered from a private archive, inspect the
+record with `git show 7d54a4f0f2b23912d51a0ec3085e60606f797a53:<path>`;
 do not execute historical recipes merely to recover evidence.
 
 ## Bounded standalone two-chassis EVPN Type-2
@@ -152,7 +154,7 @@ be attributed to the `ae07988` commit merely because the record is stored
 there, nor to the selected `7d54a4f0` baseline.
 
 The selected reconstruction baseline is commit
-[`7d54a4f0f2b23912d51a0ec3085e60606f797a53`](https://github.com/romanspb80/evpn-for-ovn/tree/7d54a4f0f2b23912d51a0ec3085e60606f797a53),
+`7d54a4f0f2b23912d51a0ec3085e60606f797a53`,
 tree `ca03e64703b8cc3d1bc1011dd34c93e84a137e4a`. It is a later implementation
 snapshot with material recovery/trust changes relative to `ae07988`; therefore
 the earlier `ae07988` passes and H053/H054 failures are not individually

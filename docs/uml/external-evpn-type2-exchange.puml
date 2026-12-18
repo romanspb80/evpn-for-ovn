@@ -1,7 +1,7 @@
 @startuml
 title External fabric — Type-2 control and separate packet path
 top to bottom direction
-skinparam backgroundColor #FCFCFD
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName DejaVu Sans
@@ -30,7 +30,7 @@ package "EVPN control plane — route state, not packets" {
   Importer -[#64748B,dotted]-> Netlink : 6. Apply / withdraw owned state
 }
 
-package "Separate OVN/OVS workload packet path — bounded historical fixture" {
+package "Separate OVN/OVS workload packet path — bounded recorded fixture" {
   component "Source workload" as Source
   component "OVN logical network" as LogicalNetwork
   component "OVN/OVS forwarding" as OVS

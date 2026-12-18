@@ -35,7 +35,7 @@ new GoBGP protocol implementation. The PR reports control-plane checks using
 GoBGP v4.11.0 and FRR 10.7.1; those are the contribution's reported inputs,
 not this release's client/speaker identities or acceptance. VXLAN dataplane
 configuration, MAC forwarding and end-to-end packets are explicitly outside
-the example's scope. See the [local use-case guide](../use-cases/README.md#connect-ovn-workloads-to-an-external-evpnvxlan-fabric)
+the example's scope. See the [local use-case guide](../use-cases/single-vtep.md)
 for the separate OVN/OVS forwarding and ownership requirements.
 
 No other accepted project-author upstream contribution with an established

@@ -1,94 +1,119 @@
-# Architecture diagrams
+# Diagram library
 
 PlantUML sources (`.puml`) are canonical and are kept beside generated SVG
-previews. Render selected diagrams locally from the repository root with:
+previews. The diagrams describe intended architecture, implementation
+contracts or bounded fixtures as labeled; a diagram is not acceptance evidence
+by itself. No diagram files are physically separated by navigation level.
 
-```sh
-plantuml -tsvg docs/uml/component-overview.puml \
-  docs/uml/evpn-runtime-architecture.puml \
-  docs/uml/evpn-modular-architecture.puml \
-  docs/uml/evpn-dataplane-comparison.puml \
-  docs/uml/netlink-programmed-type2.puml
-```
+## Discover and Understand
 
-The component overview uses Graphviz inside PlantUML. Regenerate its final
-SVG with:
+- [Single-VTEP overview](single-vtep-overview.svg) — one participating
+  chassis with an OVN/OVS VXLAN VTEP, common NBDB/SBDB and an external EVPN
+  domain.
+- [Multi-VTEP overview](multi-vtep-overview.svg) — per-chassis external
+  paths, a common OVN control plane and native Geneve forwarding; intended
+  topology, not full qualification.
+- [Multi-VTEP Kubernetes overview](multi-vtep-kubernetes-overview.svg) —
+  Kubernetes Operator deployment of the Multi-VTEP architecture; intended
+  Test Suite V2 profile; 17/17 PASS on the [014F qualified source](../testing/qualification-014f-results.md).
 
-```sh
-python3 docs/uml/render-component-overview.py
-```
+The [deployment profiles](../testing/README.md#test-suite-v2-deployment-profiles)
+map the three overviews to Standalone Single-VTEP, Standalone Multi-VTEP
+and Kubernetes Multi-VTEP respectively. [014F functional qualification](../testing/qualification-014f-results.md) is source-specific (43/43); see [actual sequence-to-log events](../testing/qualification-014f-log-map.md). Profiles are deployment mechanisms, not additional use cases.
 
-The helper renders the canonical source, then adjusts only horizontal
-coordinates: it centers the upper/lower annotations on three horizontal
-arrows, aligns the BGP cluster's right edge with Neutron, shifts the framework
-by the same amount, and centers the legend. Connected arrow endpoints follow
-the shifted nodes; vertical coordinates are preserved. The helper also trims
-unused horizontal canvas to the standard Graphviz padding without moving
-diagram elements. Rendering with PlantUML alone does not apply these final
-corrections. Python 3, PlantUML and
-Graphviz (`dot` with JSON output support) are required.
+The three overviews share one legend: blue dashed lines are BGP EVPN control
+plane; green solid lines are external VXLAN workload forwarding; gray solid
+lines are native OVN/OVS workload forwarding, including Geneve; gray dotted or
+dashed lines are OVN state and orchestration. External BGP speaker and VTEP
+roles may be co-located. The detailed runtime and bounded fixture diagrams
+use the same color and line conventions; their legends qualify VXLAN as
+external or direct according to the actual topology.
 
-## Maintained overview diagrams
+## Architecture
 
-- [Component overview](component-overview.svg) — logical responsibilities.
-- [Runtime architecture](evpn-runtime-architecture.svg) — Kubernetes and
-  node-local components.
-- [Modular architecture](evpn-modular-architecture.svg) — framework modules.
-- [Integration comparison](evpn-dataplane-comparison.svg) — control-plane,
-  integration and workload-forwarding boundaries.
-- [Netlink Type-2 path](netlink-programmed-type2.svg) — selected candidate
-  integration, not a standalone workload dataplane.
-
-These are conceptual diagrams, not deployment manifests or validation
-results. GoBGP is the BGP/EVPN control plane; OVN/OVS forwards workload
-traffic. The Linux bridge and Netlink-managed state are consumed by OVN/OVS.
-Direct OVSDB programming is maintenance/test-only for the candidate.
-
-## Scenario diagrams
-
-The [Testing Guide](../../TESTING_GUIDE.md#live-test-scenarios-and-expected-behavior)
-maps all nine scenarios to diagrams or explicit textual gaps. The
-[scenario notes](../testing/lifecycle-scenarios.md) link actual harnesses,
-procedures and qualification limits. The [user-facing guides](../use-cases/README.md) describe
-[external-fabric integration](../use-cases/README.md#integrating-ovn-with-an-external-evpnvxlan-fabric)
-as experimental and
-[independent OVN-domain interconnection](../roadmap/README.md#independent-ovn-domain-interconnection-planned)
-as planned. These diagrams explain the target topology and packet/control
-flows; they are not test results.
-
-The validated standalone two-chassis Type-2 scenario has no dedicated diagram
-in this index. Do not treat the inventory-gated [Attempt 8](operator-inventory-type2-two-worker.svg)
-topology as a depiction of that scenario or its acceptance.
-
-| Diagram | Type and scope |
+| Subject | Diagrams and related description |
 |---|---|
-| [CNI lifecycle](evpn-cni-lifecycle-sequence.svg) | Sequence; CNI plus a separate optional external Type-2 test, not Geneve-only topology. |
-| [Framework Netlink lifecycle](evpn-framework-netlink-e2e-sequence.svg) | Sequence; one-chassis non-CNI test contract. |
-| [Shared-OVN secondary networking](multinode-secondary-external-domains.svg) | Topology; solid Geneve baseline, dashed external fixtures not a combined validation. |
-| [Agent restart](node-agent-restart-sequence.svg) | Sequence; same-speaker durable recovery contract, not live evidence. |
-| [Speaker restart](gobgp-speaker-restart-sequence.svg) | Sequence; attested replacement and fresh UUID contract, not live evidence. |
-| [Orphan/API recovery](cni-orphan-api-recovery-sequence.svg) | Sequence; implemented CNI contract, operational qualification incomplete. |
-| [Attempt 8](operator-inventory-type2-two-worker.svg) | Historical two-worker topology; no lifecycle acceptance. |
-| [GoBGP/FRR](multidomain-gobgp-frr-type2.svg) | Historical one-chassis topology; not v0.1.0 acceptance. |
-| [External EVPN/VXLAN fabric](external-evpn-fabric.svg) | Reference topology showing NB/northd/SB/controller/OVS, Node-Agent GoBGP API and Netlink boundaries, and a separate bounded historical packet path. |
-| [External route and packet flow](external-evpn-type2-exchange.svg) | GoBGP AddPath/RIB and validated Netlink import are distinct from the bounded historical OVN/OVS VXLAN packet path. |
-| [Independent OVN domains](multidomain-gobgp-gobgp-type2.svg) | Connected, planned topology with separate NB/SB control planes, local speakers and VTEPs; inter-domain route and packet paths are unvalidated. |
-| [Independent-domain route and packet flow](multidomain-type2-flow.svg) | Proposed route import/mapping and VXLAN stages; tunnel/forwarding integration remains open and is not end-to-end validated. |
-| [External withdrawal](external-evpn-withdrawal.svg) | Proposed lifecycle sequence; not release acceptance. |
+| Components | [Component overview](component-overview.svg), [modular architecture](evpn-modular-architecture.svg), [runtime architecture](evpn-runtime-architecture.svg); [framework responsibilities](../architecture/framework-architecture.md). |
+| OVN and external dataplane | [Integration comparison](evpn-dataplane-comparison.svg), [Netlink Type-2 path](netlink-programmed-type2.svg), [external fabric](external-evpn-fabric.svg); [network topology](../architecture/network-topologies.md). |
+| Route exchange and withdrawal | [Type-2 exchange](external-evpn-type2-exchange.svg), [withdrawal](external-evpn-withdrawal.svg); [ownership and recovery](../architecture/type2-restart-ownership.md). The withdrawal diagram is a proposed sequence. |
+| Agent and speaker recovery | [Node-Agent restart](node-agent-restart-sequence.svg), [GoBGP speaker restart](gobgp-speaker-restart-sequence.svg); [ownership and recovery](../architecture/type2-restart-ownership.md). These are separate contracts, not an availability guarantee. |
+| CNI lifecycle | [CNI lifecycle](evpn-cni-lifecycle-sequence.svg), [orphan/API recovery](cni-orphan-api-recovery-sequence.svg); [CNI endpoint continuity](../architecture/cni-endpoint-continuity.md). Operational acceptance of orphan/API recovery is incomplete. |
 
-Render the four scenario diagrams with:
+The runtime architecture shows the worker-local stack once, repeated on each
+participating OVN chassis. The separate [Kubernetes Multi-VTEP overview](multi-vtep-kubernetes-overview.svg) shows the replicated external paths.
+The other chassis in the runtime diagram represents the same worker runtime,
+not a different OVN domain or a separate BGP engine. Multus/EVPN CNI is a
+node-local integration, and k8gobgp is an independently managed provider;
+the EVPN Operator does not install either dependency.
+
+GoBGP supplies the BGP/EVPN control plane; OVN/OVS forwards workload packets.
+Linux bridge and Netlink state support integration, not an independent
+workload-forwarding dataplane. Direct OVSDB programming is maintenance/test
+only for the candidate release.
+
+## Develop and Validate
+
+- [Framework Netlink lifecycle](evpn-framework-netlink-e2e-sequence.svg):
+  one-chassis non-CNI test contract.
+- [OVN secondary networking](multinode-secondary-external-domains.svg):
+  solid Geneve baseline; dashed external fixtures were not validated as one
+  combined topology.
+- [Testing Guide](../../TESTING_GUIDE.md#live-test-scenarios-and-expected-behavior)
+  and [lifecycle scenarios](../testing/lifecycle-scenarios.md): procedures,
+  actual harnesses and qualification gaps.
+
+## Bounded fixture evidence
+
+- [Directly peered two-chassis Type-2](two-chassis-evpn-type2.svg): distinct
+  switches and VTEPs in the OVN domain with common NB/SB; not a distinct external EVPN domain
+  or current-tree acceptance. The dotted OVN control-plane links terminate
+  at chassis boundaries: the detailed NB/SB observation and programming
+  paths are in the runtime architecture. Direct BGP and VXLAN between the
+  chassis are specific to this fixture, not the external Multi-VTEP use case.
+- [Operator two-worker fixture](operator-inventory-type2-two-worker.svg):
+  bounded per-worker external forwarding; no lifecycle acceptance. FRR
+  speaker and external VTEP are co-located roles of the fixture. The drawing
+  abstracts node-local CNI RPC and exact endpoint values; it does not add
+  inter-worker Geneve, restart, withdrawal or recovery assertions. The
+  original annotated drawing used VNI 1000, workload IPs `10.244.240.11`
+  and `10.244.240.12`, external endpoint `10.244.240.30` and external
+  FRR/VTEP `198.18.30.4`. See the [Operator acceptance record](../internal/validation-history/operator-acceptance.md) for the original
+  source archive digest and bounded evidence.
+- [GoBGP/FRR one-chassis fixture](multidomain-gobgp-frr-type2.svg): bounded
+  reference, not v0.1.0 acceptance.
+
+The [validation results](../testing/validation-results.md) link the records,
+source qualifications and limitations of each fixture.
+
+## Rendering
+
+From the repository root, render and verify all diagrams with:
 
 ```sh
-plantuml -tsvg docs/uml/external-evpn-fabric.puml \
-  docs/uml/external-evpn-type2-exchange.puml \
-  docs/uml/multidomain-gobgp-gobgp-type2.puml \
-  docs/uml/multidomain-type2-flow.puml
+python3 docs/uml/render-diagrams.py
+python3 -m unittest discover -s docs/uml -p 'test_*.py'
 ```
 
-Render the focused lifecycle sequences with:
+The renderer adds an opaque white SVG canvas and uses the component overview's
+Graphviz layout helper for its alignment and canvas corrections. Rendering with
+PlantUML alone omits those corrections. Python 3, PlantUML and Graphviz
+(`dot` with JSON output support) are required.
 
-```sh
-plantuml -tsvg docs/uml/node-agent-restart-sequence.puml \
-  docs/uml/gobgp-speaker-restart-sequence.puml \
-  docs/uml/cni-orphan-api-recovery-sequence.puml
+
+## Testing sequence previews
+
+The [profile execution timelines](../testing/v2-profile-execution.md) and
+[Test Suite V2 component/engine diagrams](../testing/test-suite-v2-framework.md)
+use separate white-background SVGs under `docs/testing/diagrams/`. Regenerate
+the deterministic sequences from the maintained JSON source using Python 3;
+the component graph additionally requires Graphviz.
+
+From the repository root:
+
+```bash
+python3 -B docs/testing/diagrams/render_sequences.py
+python3 -B docs/testing/diagrams/render_sequences.py --flowchart
+python3 -B docs/testing/diagrams/render_sequences.py --check
 ```
+
+Open the full-size SVG rather than a theme-dependent inline renderer.

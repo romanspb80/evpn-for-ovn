@@ -144,10 +144,10 @@ def alter_record(journals, update):
 
 
 class OperatorOwnershipTests(unittest.TestCase):
-    def test_valid_chain(self):
-        ownership.verify(*fixture())
+    def test_owned_chain_accepts_valid_and_rejects_stale_or_foreign_evidence(self):
+        with self.subTest(case="valid"):
+            ownership.verify(*fixture())
 
-    def test_rejects_stale_or_foreign_evidence(self):
         def cases():
             yield "current generation", lambda o, l, p: o["items"][0]["status"].update(observedGeneration=1)
             yield "Lease", lambda o, l, p: l["spec"].update(holderIdentity="foreign")

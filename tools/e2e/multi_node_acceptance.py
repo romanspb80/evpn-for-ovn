@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Explicit multi-suite historical acceptance; incompatible BGP policies stay isolated."""
+"""Historical aggregate of strict isolation (R4), Remote2 restart (R3) and final drain (H1).
+
+These run separately with incompatible BGP policies; the aggregate is not
+a V2 deployment profile. See docs/testing/terminology.md.
+"""
 
 import argparse
 import hashlib

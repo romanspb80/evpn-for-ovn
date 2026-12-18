@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "revision": 1,
+  "installationUID": "7b2caa55-3f84-43ad-99e9-dcaad600a6ac",
+  "nodeUID": "46b08606-9b26-4098-90d7-02c14098122b",
+  "localChassis": "evpn-standalone-single-vtep-chassis",
+  "endpoints": [
+    {
+      "networkID": "single-vtep-ext",
+      "endpointID": "single-vtep-local-endpoint",
+      "attachmentID": "single-vtep-local-attachment",
+      "attachmentGeneration": 1,
+      "logicalSwitchPort": "single-vtep-local",
+      "logicalSwitchPortUUID": "SINGLE_VTEP_PORT_UUID",
+      "mac": "02:00:00:fa:00:0a",
+      "ip": "10.100.1.10"
+    },
+    {
+      "networkID": "single-vtep-ext",
+      "endpointID": "single-vtep-survivor-endpoint",
+      "attachmentID": "single-vtep-survivor-attachment",
+      "attachmentGeneration": 1,
+      "logicalSwitchPort": "single-vtep-survivor",
+      "logicalSwitchPortUUID": "SINGLE_VTEP_SURVIVOR_PORT_UUID",
+      "mac": "02:00:00:fa:00:0b",
+      "ip": "10.100.1.11"
+    }
+  ]
+}

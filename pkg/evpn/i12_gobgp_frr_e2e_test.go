@@ -923,9 +923,6 @@ func TestGoBGPFRRType2Lifecycle(t *testing.T) {
 		}
 	})
 
-	t.Run("mac_mobility", func(t *testing.T) {
-		t.Skip("single-VTEP FRR lab cannot represent a valid EVPN MAC move across two remote VTEPs; dual-VTEP topology required for mobility assertion")
-	})
 }
 
 func TestGoBGPFRRType2VXLANRouteImport(t *testing.T) {

@@ -229,9 +229,12 @@ PY
 }
 
 framework_ovsdb_gap_assert_counter_delta() {
-  local before="$1" after="$2"
-  python3 - "${EVIDENCE_DIR}/ovsdb-gap/${before}/ovs-interfaces.json" \
-    "${EVIDENCE_DIR}/ovsdb-gap/${after}/ovs-interfaces.json" <<'PY'
+  local before="$1" after="$2" deadline=$((SECONDS+30)) attempt=0 rc
+  local dir="${EVIDENCE_DIR}/ovsdb-gap/${2}"
+  local observed="${dir}/ovs-interfaces.json"
+  while :; do
+    if python3 - "${EVIDENCE_DIR}/ovsdb-gap/${before}/ovs-interfaces.json" \
+      "${observed}" "${dir}/counter-delta.json" <<'COUNTER_DELTA_PY'
 import json,sys
 def tunnel(path):
     d=json.load(open(path))
@@ -241,12 +244,39 @@ def tunnel(path):
     matches=[r for r in rows if r["type"]=="vxlan" and
              m(r["external_ids"]).get("evpn4ovn-network-id")=="framework-ovsdb-e2e"]
     assert len(matches)==1,matches
-    stats=m(matches[0]["statistics"])
-    return sum(int(stats[k]) for k in ("rx_packets","tx_packets"))
-a,b=map(tunnel,sys.argv[1:])
-assert b>a,(a,b)
-print(f"owned OVS VXLAN packet counters increased: {a} -> {b}")
-PY
+    row=matches[0]
+    return {k:row[k] for k in ("_uuid","name","type","options","external_ids")}, {
+        k:int(m(row["statistics"])[k]) for k in
+        ("rx_packets","tx_packets","rx_bytes","tx_bytes")}
+old,a=tunnel(sys.argv[1])
+new,b=tunnel(sys.argv[2])
+assert old==new,("owned tunnel identity changed",old,new)
+assert all(b[k]>=a[k] for k in a),("owned tunnel counters reset",a,b)
+packets=lambda s:s["rx_packets"]+s["tx_packets"]
+size=lambda s:s["rx_bytes"]+s["tx_bytes"]
+if packets(b)==packets(a) or size(b)==size(a):
+    sys.exit(75)
+with open(sys.argv[3],"x") as stream:
+    json.dump({"before":sys.argv[1],"after":sys.argv[2],
+               "identity":old,"beforeCounters":a,"afterCounters":b},stream,indent=2)
+print(f"owned OVS VXLAN packet counters increased: {packets(a)} -> {packets(b)}")
+COUNTER_DELTA_PY
+    then
+      return 0
+    else
+      rc=$?
+      [[ "${rc}" == 75 ]] || return "${rc}"
+    fi
+    if (( SECONDS >= deadline )); then
+      echo "owned OVS VXLAN packet/byte counters did not increase within 30 seconds" >&2
+      return 1
+    fi
+    sleep 1
+    attempt=$((attempt+1))
+    observed="${dir}/ovs-interfaces-counter-observation-${attempt}.json"
+    rt ovs-vsctl --format=json --columns=_uuid,name,type,options,external_ids,statistics \
+      list Interface >"${observed}" || return
+  done
 }
 
 framework_ovsdb_gap_assert_peer_withdrawal() {
@@ -301,6 +331,60 @@ assert f"{phys}:" in old_map and f"{phys}:" not in new_map,(old_map,new_map,vtep
 PY
 }
 
+framework_ovsdb_gap_wait_exporter_incarnation() {
+  local phase="$1" deadline=$((SECONDS+120)) observed="${EVIDENCE_DIR}/ovsdb-gap/m011-exporter-${1}.json"
+  while (( SECONDS < deadline )); do
+    if ag cat /run/evpn-node-agent/export-status.json >"${observed}" &&
+      python3 - "${EVIDENCE_DIR}/ovsdb-gap/m011-before/export-status.json" \
+        "${observed}" "${EVIDENCE_DIR}/ovsdb-gap/m011-new-provider.json" "${phase}" <<'EXPORT_RECOVERY_PY' >/dev/null 2>&1
+import json,sys
+before,after,provider=[json.load(open(path)) for path in sys.argv[1:4]]
+phase=sys.argv[4]
+old=before["Result"]["Applied"]
+new=after["Result"]["Applied"]
+assert len(old)==len(new)==2 and all(r.get("PathUUID") for r in new)
+old=sorted(old,key=lambda r:r["Endpoint"]["EndpointID"])
+new=sorted(new,key=lambda r:r["Endpoint"]["EndpointID"])
+if phase=="fenced":
+    assert after["Error"].startswith(("speaker continuity lost; no writes:",
+                                     "speaker continuity lost; restart/resync required:"))
+    assert after["Result"]["OwnershipUnverified"] is True
+    assert old==new
+    assert before["SpeakerProcess"]==after["SpeakerProcess"]
+elif phase=="recovered":
+    assert not after.get("Error") and not after["Result"].get("OwnershipUnverified")
+    assert not after["Result"].get("RecoveryState")
+    assert len(after["Result"]["Desired"])==2
+    assert [r["Endpoint"] for r in old]==[r["Endpoint"] for r in new]
+    assert not {r["PathUUID"] for r in old}&{r["PathUUID"] for r in new}
+    previous=before["SpeakerProcess"]["Workload"]
+    current=after["SpeakerProcess"]["Workload"]
+    assert current["PodUID"]==provider["metadata"]["uid"]!=previous["PodUID"]
+    assert current["ContainerID"]!=previous["ContainerID"]
+    for key in ("NodeUID","DaemonSetUID","ImageDigest","ConfigUID","ConfigDigest"):
+        assert current[key]==previous[key]
+else:
+    raise AssertionError("unknown exporter recovery phase")
+EXPORT_RECOVERY_PY
+    then
+      if [[ "${phase}" == fenced ]]; then return 0; fi
+      if provider_exec gobgp global rib -a evpn \
+           >"${EVIDENCE_DIR}/ovsdb-gap/m011-recovered-gobgp-rib.txt" &&
+         docker exec "${FRR_CONTAINER}" vtysh -c 'show bgp l2vpn evpn route type macip' \
+           >"${EVIDENCE_DIR}/ovsdb-gap/m011-recovered-frr-rib.txt" &&
+         grep -q '10.244.240.10' "${EVIDENCE_DIR}/ovsdb-gap/m011-recovered-gobgp-rib.txt" &&
+         grep -q '10.244.240.11' "${EVIDENCE_DIR}/ovsdb-gap/m011-recovered-gobgp-rib.txt" &&
+         grep -q '10.244.240.10' "${EVIDENCE_DIR}/ovsdb-gap/m011-recovered-frr-rib.txt" &&
+         grep -q '10.244.240.11' "${EVIDENCE_DIR}/ovsdb-gap/m011-recovered-frr-rib.txt"; then
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  echo "Framework exporter did not establish the ${phase} speaker-incarnation boundary" >&2
+  return 1
+}
+
 framework_ovsdb_gap_run_m011() {
   FRAMEWORK_OVSDB_GAP_CURRENT=M011
   FAILURE_CLASSIFICATION=OVSDB-M011
@@ -333,6 +417,22 @@ framework_ovsdb_gap_run_m011() {
   k -n k8gobgp-system rollout status ds/k8gobgp --timeout=240s
   PROVIDER_POD="$(k -n k8gobgp-system get pod -l app.kubernetes.io/name=k8gobgp \
     -o jsonpath='{.items[0].metadata.name}')"
+  k -n k8gobgp-system get pod "${PROVIDER_POD}" -o json \
+    >"${EVIDENCE_DIR}/ovsdb-gap/m011-new-provider.json"
+  (
+    EVIDENCE_DIR="${EVIDENCE_DIR}/ovsdb-gap/m011-provider-runtime"
+    mkdir -m 700 "${EVIDENCE_DIR}"
+    export_record_provider
+  )
+  framework_ovsdb_gap_wait_exporter_incarnation fenced
+  local old_agent="${AGENT_POD}"
+  k -n "${NAMESPACE}" rollout restart ds/framework-node-agent
+  k -n "${NAMESPACE}" rollout status ds/framework-node-agent --timeout=180s
+  k -n "${NAMESPACE}" wait --for=delete "pod/${old_agent}" --timeout=120s
+  AGENT_POD="$(k -n "${NAMESPACE}" get pod -l app=framework-node-agent \
+    -o jsonpath='{.items[0].metadata.name}')"
+  [[ "${AGENT_POD}" != "${old_agent}" ]]
+  framework_ovsdb_gap_wait_exporter_incarnation recovered
   framework_ovsdb_gap_wait_route speaker-restart
   framework_ovsdb_gap_wait_owned_state speaker-restart
   k -n "${NAMESPACE}" rollout status deployment/ovsdb-route-importer --timeout=120s
@@ -353,7 +453,7 @@ framework_ovsdb_gap_run_m011() {
   framework_ovsdb_gap_assert_counter_delta m011-after m011-after-ping
   printf 'capture_window=local-host.pcap,worker-underlay.pcap,frr-underlay.pcap,frr-vxlan.pcap,remote-workload.pcap\n' \
     >"${EVIDENCE_DIR}/ovsdb-gap/m011-capture-window.txt"
-  echo 'M011=PASS importer and speaker restart reconverged with owned route and foreign state intact' \
+  echo 'M011=PASS importer/speaker restart and controlled exporter re-attestation; owned route and foreign state intact' \
     | tee -a "${EVIDENCE_DIR}/ovsdb-gap/case-results.txt"
   FRAMEWORK_OVSDB_GAP_CURRENT=''
 }
@@ -498,7 +598,12 @@ framework_ovsdb_gap_cases() {
   esac
   mkdir -m 700 -p "${EVIDENCE_DIR}/ovsdb-gap"
   FRAMEWORK_OVSDB_GAP_CURRENT=''
-  printf 'scope=%s\nsource=%s\n' "${FRAMEWORK_OVSDB_GAP_CLOSURE}" "$(git -C "${ROOT}" rev-parse HEAD)" \
+  local source_commit
+  source_commit="$(cat "${EVIDENCE_DIR}/source-head.txt")"
+  [[ "${source_commit}" =~ ^[0-9a-f]{40}$ ]] || {
+    echo "OVSDB gaps require the verified source commit" >&2; return 1;
+  }
+  printf 'scope=%s\nsource=%s\n' "${FRAMEWORK_OVSDB_GAP_CLOSURE}" "${source_commit}" \
     >"${EVIDENCE_DIR}/ovsdb-gap/case-results.txt"
   if [[ "${FRAMEWORK_OVSDB_GAP_CLOSURE}" == 1 ]]; then
     framework_ovsdb_gap_run_m011

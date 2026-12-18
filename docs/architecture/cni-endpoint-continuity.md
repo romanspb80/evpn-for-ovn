@@ -123,7 +123,7 @@ it commits `deleted` if host absence is verified, or keeps the receipt as
 `orphan_host_unresolved`. It never deletes host veth on the orphan path. Unknown
 objects and NAD recreation alone do not authorize cleanup. Missed-DEL/orphan
 recovery has incomplete operational acceptance; see the
-[release limitations](../release/v0.1.0.md) before relying on this path.
+[release limitations](../release/publication-readiness.md) before relying on this path.
 
 Exporter callers should gate desired native/CNI snapshots with
 `ValidateRecoveredExportEndpoints`. Native `ovn-netlink/<LSP UUID>` IDs map to

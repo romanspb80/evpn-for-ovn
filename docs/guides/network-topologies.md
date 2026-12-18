@@ -1,69 +1,51 @@
 # Network topologies
 
-Topologies describe endpoint placement and forwarding boundaries, not
-additional use cases or interchangeable supported deployments. Start with
-the [two networking use cases](../use-cases/README.md) and the authoritative
-[architecture topology reference](../architecture/network-topologies.md).
+Topology describes VTEP placement and forwarding paths, not a separate
+deployment mechanism or a guarantee that every configuration is supported.
+Start with the [networking use cases](../use-cases/README.md).
 
-For the network-engineer view, see the
-[external-fabric topology](../uml/external-evpn-fabric.svg) and
-[separate route/packet flow](../uml/external-evpn-type2-exchange.svg).
-Independent-domain interconnection is planned; its
-[topology](../uml/multidomain-gobgp-gobgp-type2.svg) and
-[route/packet flow](../uml/multidomain-type2-flow.svg) are proposals, not
-end-to-end validation.
+## Single-VTEP placement
 
-Shared OVN Geneve networking, one OVN domain connected to an external EVPN
-VTEP, and independent OVN domains are distinct. The first does not need Type-2;
-the second uses GoBGP for route exchange and OVN/OVS for external VXLAN;
-the third remains planned without full multi-site acceptance.
-
-## Standalone two-chassis EVPN Type-2
-
-**Status: Implemented and validated in v0.1.0.** The topology uses two OVN/OVS
-chassis with a shared NB/SB control plane, distinct switches/VTEPs and GoBGP
-route exchange. Validation includes bidirectional OVN/OVS VXLAN forwarding,
-route reconciliation and withdrawal, Node-Agent restart recovery, and cleanup.
-The [validation archive](../internal/validation-history/two-chassis.md)
-preserves the source and artifact qualifications.
-
-This is not independent OVN-domain interconnection, shared-domain Geneve, or
-the inventory-gated Kubernetes Operator scenario. It does not establish
-generalized multi-VTEP lifecycle, speaker failover, or zero-loss mobility.
+One participating chassis connects an OVN domain to an external EVPN domain.
+The [Single-VTEP overview](../use-cases/single-vtep.md) distinguishes BGP
+Type-2 exchange from OVN/OVS VXLAN workload forwarding. The external BGP
+speaker and external VTEP are distinct roles, even when co-located.
 
 ## Multi-worker / multi-VTEP placement
 
-**User and problem:** A Kubernetes Infrastructure Engineer wants peers to
-learn the right worker-local endpoint location, including after Pod
-retirement and recreation on another worker.
+Multiple chassis in the OVN domain each have an OVN-side VTEP, Node-Agent
+and GoBGP speaker. The [Multi-VTEP overview](../use-cases/multi-vtep.md)
+shows each participating chassis with a direct external VXLAN path into one
+external EVPN domain. A common OVN NBDB/SBDB control plane is a normal OVN topology property,
+not the defining use case.
 
-**Desired outcome:** Each worker's speaker, OVN chassis and owned endpoint
-are identified independently; the intended old-location withdrawal and
-new-location advertisement converge to correct remote reachability.
+Traffic between workloads inside the OVN domain uses native OVN forwarding,
+typically Geneve between chassis. It does not need EVPN Type-2. External
+workload traffic uses the relevant OVN/OVS VTEP and external VXLAN path;
+BGP carries routes rather than packets. Each chassis has its own identity
+and route ownership.
 
-**Prerequisites:** Distinct node/chassis/speaker identities, accepted
-worker-local inventory, protected journals, configured VTEPs and a selected
-external peer. Shared OVN databases do not merge per-worker ownership.
+Worker-local inventory and templates are experimental. A bounded Operator
+fixture reported external forwarding for each worker, but did not establish
+worker-to-worker traffic, restart, withdrawal or relocation in that attempt.
+It does not qualify the complete Multi-VTEP use case. Distributed VTEPs do
+not imply ESI/DF multihoming, automatic endpoint failover or generalized
+mobility.
 
-**Intended workflow:** Verify a workload at worker A, retire that exact
-endpoint and confirm withdrawal, then recreate the Pod at worker B.
-Authorize the new incarnation, observe its advertisement and verify renewed
-packets, absence of stale competing routes and scoped survivors. Record
-observed convergence without promising a timing bound.
+## Bounded directly peered fixture
 
-[![Historical inventory-gated two-worker topology](../uml/operator-inventory-type2-two-worker.svg)](../uml/operator-inventory-type2-two-worker.svg)
+The [two-chassis record](../internal/validation-history/two-chassis.md)
+documents two OVN/OVS namespaces with a common NB/SB and directly peered GoBGP
+speakers. Its reported bidirectional VXLAN, reconciliation, Agent-A restart
+and cleanup results apply to that fixture. It does not establish a distinct
+external EVPN domain or the full Multi-VTEP use case.
 
-**Maturity and limits:** Worker-local inventory and templates exist.
-Historical Attempt 8 checked each worker's external forwarding, not
-worker-to-worker traffic, restart, withdrawal or relocation. Generalized
-multi-chassis/multi-VTEP lifecycle and mobility remain unqualified.
-Pod recreation is **not transparent live migration**. The intended workflow
-above is not a reported completed relocation test.
+## Further details
 
-**Architecture and verification:** See [Operator inventory/lifecycle](../architecture/evpn-core-operator.md),
-the [two-worker example](../../deploy/operator/examples/two-worker/README.md)
-and [validation procedure](../../deploy/operator/examples/two-worker/VALIDATION.md).
-The [scenario notes](../testing/lifecycle-scenarios.md#multi-worker-and-multi-vtep)
-keep historical forwarding separate from broader lifecycle targets.
-Use the [reliability guide](reliability-and-lifecycle.md) for receipt and
-recovery requirements; topology diagrams alone do not establish them.
+See the [architecture topology reference](../architecture/network-topologies.md),
+[deployment and integration](deployment-and-integration.md),
+[reliability guide](reliability-and-lifecycle.md), and
+[diagram library](../uml/README.md). The
+[two-worker example](../../deploy/operator/examples/two-worker/README.md)
+describes a constrained Kubernetes configuration, not general lifecycle
+acceptance.

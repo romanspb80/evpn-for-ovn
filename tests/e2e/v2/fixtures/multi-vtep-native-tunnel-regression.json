@@ -1,0 +1,107 @@
+{
+  "chassis": {
+    "speaker-a": {
+      "interfaces": {
+        "ovn-cdd606-0": {
+          "error": "",
+          "name": "ovn-cdd606-0",
+          "ofport": 3,
+          "options": {
+            "csum": "true",
+            "key": "flow",
+            "local_ip": "198.18.11.2",
+            "remote_ip": "198.18.11.3"
+          },
+          "type": "geneve",
+          "uuid": "16d14397-76c9-4c4c-b3a5-d75389c1f53c"
+        },
+        "ovn-evpn-4789": {
+          "error": "",
+          "name": "ovn-evpn-4789",
+          "ofport": 4,
+          "options": {
+            "dst_port": "4789",
+            "key": "flow",
+            "local_ip": "flow",
+            "remote_ip": "flow"
+          },
+          "type": "vxlan",
+          "uuid": "df5d3862-88b1-4d36-a3e0-046adc1b460c"
+        }
+      },
+      "ports": [
+        {
+          "external_ids": {
+            "ovn-chassis-id": "cdd60622-279a-4bf3-a06c-3faab0d179a3@198.18.11.3%198.18.11.2"
+          },
+          "interfaces": [
+            "16d14397-76c9-4c4c-b3a5-d75389c1f53c"
+          ],
+          "name": "ovn-cdd606-0"
+        },
+        {
+          "external_ids": {
+            "ovn-evpn-tunnel": "true"
+          },
+          "interfaces": [
+            "df5d3862-88b1-4d36-a3e0-046adc1b460c"
+          ],
+          "name": "ovn-evpn-4789"
+        }
+      ]
+    },
+    "speaker-b": {
+      "interfaces": {
+        "ovn-cf58e2-0": {
+          "error": "",
+          "name": "ovn-cf58e2-0",
+          "ofport": 3,
+          "options": {
+            "csum": "true",
+            "key": "flow",
+            "local_ip": "198.18.11.3",
+            "remote_ip": "198.18.11.2"
+          },
+          "type": "geneve",
+          "uuid": "101f492c-4f2c-446c-9ed7-879b18f18cd4"
+        },
+        "ovn-evpn-4789": {
+          "error": "",
+          "name": "ovn-evpn-4789",
+          "ofport": 1,
+          "options": {
+            "dst_port": "4789",
+            "key": "flow",
+            "local_ip": "flow",
+            "remote_ip": "flow"
+          },
+          "type": "vxlan",
+          "uuid": "b42af7ef-15a5-4726-949d-163cd96d00d1"
+        }
+      },
+      "ports": [
+        {
+          "external_ids": {
+            "ovn-evpn-tunnel": "true"
+          },
+          "interfaces": [
+            "b42af7ef-15a5-4726-949d-163cd96d00d1"
+          ],
+          "name": "ovn-evpn-4789"
+        },
+        {
+          "external_ids": {
+            "ovn-chassis-id": "cf58e242-0cd6-4b59-a249-1b3b1bbab880@198.18.11.2%198.18.11.3"
+          },
+          "interfaces": [
+            "101f492c-4f2c-446c-9ed7-879b18f18cd4"
+          ],
+          "name": "ovn-cf58e2-0"
+        }
+      ]
+    }
+  },
+  "sourceArtifact": "active-owned-state.json",
+  "sourceArtifactSHA256": "22503776b8ee0262ca4bb97c8db43b4ca28238a207de32c5be6e39b1d76f1899",
+  "sourceRunIdentity": "evpn-014c7r2-20261212T151140Z"
+}

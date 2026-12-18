@@ -1,0 +1,23 @@
+{
+  "mode": "standalone",
+  "standalone": {
+    "installationUID": "7b2caa55-3f84-43ad-99e9-dcaad600a6ac",
+    "nodeUID": "46b08606-9b26-4098-90d7-02c14098122b",
+    "serviceUID": "11111111-1111-4111-8111-111111111111",
+    "expectedUID": 0,
+    "cgroupPath": "SINGLE_VTEP_CGROUP",
+    "executablePath": "/opt/evpn-e2e/bin/gobgpd",
+    "executableSHA256": "SINGLE_VTEP_GOBGPD_SHA256",
+    "arguments": [
+      "/opt/evpn-e2e/bin/gobgpd",
+      "-f",
+      "/run/gobgp/gobgpd.yaml",
+      "--api-hosts",
+      "unix:///run/gobgp/gobgp.sock"
+    ],
+    "goBGPConfigPath": "/run/gobgp/gobgpd.yaml",
+    "goBGPConfigSHA256": "SINGLE_VTEP_GOBGP_CONFIG_SHA256",
+    "asn": 64512,
+    "routerID": "198.18.10.2"
+  }
+}

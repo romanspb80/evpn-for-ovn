@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Bounded historical F1/F2/F3/F4 acceptance; never H1 acceptance."""
+"""Historical endpoint retirement, recreation, replacement and foreign-state preservation (R5).
+
+F1/F2/F3/F4 are original evidence keys; final drain (H1) is separate.
+This runner is not a V2 deployment profile. See docs/testing/terminology.md.
+"""
 
 import argparse
 import copy

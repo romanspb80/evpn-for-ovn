@@ -1,7 +1,7 @@
 @startuml
 title OVN workload to external EVPN/VXLAN fabric
 top to bottom direction
-skinparam backgroundColor #FCFCFD
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName DejaVu Sans

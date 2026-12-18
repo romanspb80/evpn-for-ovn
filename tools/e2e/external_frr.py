@@ -694,7 +694,17 @@ def decode_vxlan(path, vni=1000, local_vtep="198.18.10.2", remote_vtep="198.18.1
     spec = importlib.util.spec_from_file_location("pcap", lab.ROOT / "tools/lib/cni-vxlan-pcap-verify.py")
     decoder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(decoder)
-    _, records = decoder.read_pcap(path)
+    data, records = decoder.read_pcap(path)
+    byte_order, fraction_scale = decoder.PCAP_MAGICS[data[:4]]
+    major, minor, _, _, snaplen, _ = struct.unpack_from(byte_order + "HHIIII", data, 4)
+    if (major, minor) != (2, 4) or snaplen == 0 or not records:
+        raise ValueError(f"{path}: invalid or empty PCAP")
+    offset = 24
+    for record in records:
+        _, fraction, captured_len, _ = struct.unpack_from(byte_order + "IIII", data, offset)
+        if fraction >= fraction_scale or captured_len < 14:
+            raise ValueError(f"{path}: invalid PCAP record timestamp or Ethernet length")
+        offset += 16 + captured_len
     identities = {}
     packets = []
     for record in records:
@@ -737,7 +747,9 @@ def decode_vxlan(path, vni=1000, local_vtep="198.18.10.2", remote_vtep="198.18.1
         for kind in (0, 8):
             require(len(identities.get(f"{vtep}-{kind}", ())) >= 3,
                     f"{path}: missing attributed external VXLAN packets")
-    return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "packets": packets}
+    return {"sha256": hashlib.sha256(data).hexdigest(), "packets": packets,
+            "pcapIntegrity": {"structurallyValid": True, "recordCount": len(records),
+                              "decodedPacketCount": len(packets)}}
 
 
 def validate_raw_rib(rib, require_local=True):

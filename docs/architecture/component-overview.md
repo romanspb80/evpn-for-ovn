@@ -26,9 +26,9 @@ GoBGP provides BGP sessions and EVPN RIB operations. k8gobgp is a distinct,
 external provider manager that configures its speaker; it is not part of EVPN
 Core and is not interchangeable with GoBGP. The Core reconciles Type-2 routes
 and owned integration state. OVN/OVS remains responsible for workload packet
-forwarding; Linux Netlink is the selected integration path for v0.1.0, not a replacement
+forwarding; Linux Netlink is the selected experimental integration path, not a replacement
 dataplane. EVPN Type-2 is not required for ordinary Geneve connectivity within
-a shared OVN domain.
+an OVN domain.
 
 Network-state programming, deployment lifecycle, CNI/Multus endpoint
 integration, platform and BGP engine/provider are separate dimensions; this

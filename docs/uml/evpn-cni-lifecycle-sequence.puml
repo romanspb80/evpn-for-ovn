@@ -1,5 +1,6 @@
 @startuml
 autonumber
+skinparam backgroundColor #FFFFFF
 skinparam sequence {
   ArrowColor #2F5D7C
   LifeLineBorderColor #2F5D7C
@@ -56,10 +57,14 @@ group Failure exits instead of the successful ADD above
 alt network attachment setup fails
   Network --> Agent : error
   Agent --> CNI : explicit error
-else endpoint provisioning fails
+else endpoint provisioning fails (continuity disabled)
   Endpoint --> Agent : error
   Agent -> Network : delete newly created network state
   Agent -> Agent : remove failed endpoint record
+  Agent --> CNI : explicit error
+else endpoint provisioning fails (continuity enabled)
+  Endpoint --> Agent : error
+  Agent -> Agent : retain unresolved durable intent;\nblock unsafe mutations pending recovery
   Agent --> CNI : explicit error
 end
 end

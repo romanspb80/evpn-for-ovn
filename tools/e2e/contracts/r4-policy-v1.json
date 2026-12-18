@@ -1,0 +1,30 @@
+{
+  "schema": "evpn-r4-policy-contract-v1",
+  "scope": [
+    "E1",
+    "E2"
+  ],
+  "cases": [
+    "single-rt-a",
+    "wrong-rt-a",
+    "dual-rt-a",
+    "unauthorized-vtep-a",
+    "single-rt-b",
+    "wrong-rt-b",
+    "dual-rt-b",
+    "unauthorized-vtep-b"
+  ],
+  "allowedRouteTargets": {
+    "a": "64512:1000",
+    "b": "64513:2000"
+  },
+  "defaultImportPolicy": "reject-route",
+  "defaultExportPolicy": "reject-route",
+  "rejectOtherRTBeforeAllow": true,
+  "outcomes": {
+    "single-rt": "imported",
+    "wrong-rt": "peer-rejected",
+    "dual-rt": "peer-rejected",
+    "unauthorized-vtep": "importer-rejected"
+  }
+}

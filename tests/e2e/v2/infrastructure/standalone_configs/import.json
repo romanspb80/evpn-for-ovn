@@ -1,0 +1,42 @@
+{
+  "Enabled": true,
+  "GRPCEndpoint": "unix:///run/gobgp/gobgp.sock",
+  "ASN": 64512,
+  "RouterID": "198.18.10.2",
+  "AttestationConfigPath": "/run/evpn-node-agent/single-vtep/speaker.json",
+  "Import": {
+    "LocalVTEP": "198.18.10.2",
+    "Networks": [
+      {
+        "NetworkID": "single-vtep-ext",
+        "VNI": 1000,
+        "ImportRouteTargets": [
+          "64512:1000"
+        ],
+        "AllowedVTEPs": [
+          "198.18.10.4"
+        ]
+      }
+    ]
+  },
+  "Netlink": {
+    "Enabled": true,
+    "ExclusiveWriter": true,
+    "StateDirectory": "/run/evpn-node-agent/single-vtep/import-receipts",
+    "Recovery": {
+      "Domain": {
+        "InstallationUID": "7b2caa55-3f84-43ad-99e9-dcaad600a6ac",
+        "NodeUID": "46b08606-9b26-4098-90d7-02c14098122b"
+      }
+    },
+    "Networks": [
+      {
+        "NetworkID": "single-vtep-ext",
+        "LogicalSwitch": "ls-single-vtep",
+        "VNI": 1000,
+        "BridgeDevice": "evpnbr1000",
+        "VXLANDevice": "evpnvx1000"
+      }
+    ]
+  }
+}

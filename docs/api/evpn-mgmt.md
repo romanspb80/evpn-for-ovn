@@ -40,7 +40,7 @@ health. See [transport/error limitations](../security/netlink-deployment-securit
 Keep the public `ProvisionVni` contract and planned domain
 `CreateVNI(LS,VNI)` distinct from today's map-only implementation. Do not
 claim provisioning Linux/OVN state from a successful ProvisionVni response.
-See the [security boundary](../security/netlink-deployment-security-contract.md) and the [candidate scope](../release/v0.1.0.md).
+See the [security boundary](../security/netlink-deployment-security-contract.md) and the [candidate scope](../release/publication-readiness.md).
 
 Accepted route advertisement instead uses
 [`pkg/evpn/type2_gobgp.go`](../../pkg/evpn/type2_gobgp.go):

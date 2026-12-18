@@ -1,0 +1,227 @@
+{
+  "status": {
+    "Time": "2026-12-10T22:59:57.211871137Z",
+    "Error": "",
+    "Observations": [
+      {
+        "EndpointID": "lab-a-local-endpoint",
+        "Incarnation": "",
+        "State": "eligible",
+        "Reason": "trusted policy exactly matches authoritative ready local OVN state"
+      },
+      {
+        "EndpointID": "lab-a-survivor-endpoint",
+        "Incarnation": "",
+        "State": "eligible",
+        "Reason": "trusted policy exactly matches authoritative ready local OVN state"
+      }
+    ],
+    "Result": {
+      "Desired": [
+        {
+          "NetworkID": "lab-a-ext",
+          "EndpointID": "lab-a-local-endpoint",
+          "Incarnation": "attachment-generation:1",
+          "MACAddress": "02:00:00:fa:00:0a",
+          "IPAddresses": [
+            "10.100.1.10"
+          ],
+          "VNI": 1000,
+          "RouteDistinguisher": "64512:1000",
+          "RouteTargets": [
+            "64512:1000"
+          ],
+          "LocalVTEP": "198.18.10.2",
+          "NodeName": "evpn-lab-a-ovn",
+          "Chassis": "f0cfa81a-b570-4caf-9fba-39188afa48e4",
+          "Advertise": true,
+          "MACOnly": false
+        },
+        {
+          "NetworkID": "lab-a-ext",
+          "EndpointID": "lab-a-survivor-endpoint",
+          "Incarnation": "attachment-generation:1",
+          "MACAddress": "02:00:00:fa:00:0b",
+          "IPAddresses": [
+            "10.100.1.11"
+          ],
+          "VNI": 1000,
+          "RouteDistinguisher": "64512:1000",
+          "RouteTargets": [
+            "64512:1000"
+          ],
+          "LocalVTEP": "198.18.10.2",
+          "NodeName": "evpn-lab-a-ovn",
+          "Chassis": "f0cfa81a-b570-4caf-9fba-39188afa48e4",
+          "Advertise": true,
+          "MACOnly": false
+        }
+      ],
+      "Applied": [
+        {
+          "Endpoint": {
+            "NetworkID": "lab-a-ext",
+            "EndpointID": "lab-a-local-endpoint",
+            "Incarnation": "attachment-generation:1",
+            "MACAddress": "02:00:00:fa:00:0a",
+            "IPAddresses": [
+              "10.100.1.10"
+            ],
+            "VNI": 1000,
+            "RouteDistinguisher": "64512:1000",
+            "RouteTargets": [
+              "64512:1000"
+            ],
+            "LocalVTEP": "198.18.10.2",
+            "NodeName": "evpn-lab-a-ovn",
+            "Chassis": "f0cfa81a-b570-4caf-9fba-39188afa48e4",
+            "Advertise": true,
+            "MACOnly": false
+          },
+          "PathUUID": "db806590-e112-4493-b8f7-e30c8ee87ee1"
+        },
+        {
+          "Endpoint": {
+            "NetworkID": "lab-a-ext",
+            "EndpointID": "lab-a-survivor-endpoint",
+            "Incarnation": "attachment-generation:1",
+            "MACAddress": "02:00:00:fa:00:0b",
+            "IPAddresses": [
+              "10.100.1.11"
+            ],
+            "VNI": 1000,
+            "RouteDistinguisher": "64512:1000",
+            "RouteTargets": [
+              "64512:1000"
+            ],
+            "LocalVTEP": "198.18.10.2",
+            "NodeName": "evpn-lab-a-ovn",
+            "Chassis": "f0cfa81a-b570-4caf-9fba-39188afa48e4",
+            "Advertise": true,
+            "MACOnly": false
+          },
+          "PathUUID": "dab9bab7-3d31-431a-9178-2040d7ae8d2b"
+        }
+      ],
+      "DryRun": false,
+      "OwnershipUnverified": false,
+      "RecoveryState": "RUNNING"
+    },
+    "SpeakerProcess": {
+      "PID": 479,
+      "StartTicks": "28445164",
+      "BootID": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f",
+      "Executable": "/opt/lab-a/bin/gobgpd",
+      "UID": 0,
+      "ExecutableSHA256": "ab1e08fc2ad787eeb5f6f98d42a7a4aca5c7be17ebf9359fb5fc36594b8dd35c",
+      "PIDNamespace": "pid:[4026532377]",
+      "Workload": {
+        "NodeUID": "",
+        "PodUID": "",
+        "DaemonSetUID": "",
+        "ContainerID": "",
+        "ImageDigest": "",
+        "ConfigUID": "",
+        "ConfigDigest": ""
+      },
+      "standalone": {
+        "installationUID": "7b2caa55-3f84-43ad-99e9-dcaad600a6ac",
+        "nodeUID": "46b08606-9b26-4098-90d7-02c14098122b",
+        "serviceUID": "11111111-1111-4111-8111-111111111111",
+        "cgroupPath": "/system.slice/docker-e0f52808fe47e475758ef1fe558cab85f324266137de200030db251a87b7f280.scope",
+        "rootMountNamespace": "mnt:[4026532372]",
+        "rootDevice": 55,
+        "rootInode": 3670990,
+        "executablePath": "/opt/lab-a/bin/gobgpd",
+        "executableSHA256": "ab1e08fc2ad787eeb5f6f98d42a7a4aca5c7be17ebf9359fb5fc36594b8dd35c",
+        "argumentsSHA256": "0af4f7acc5997d0e8e02b2163c920c03b8ddaa6bf900ddb144323767dbd60c98",
+        "goBGPConfigSHA256": "5f880b74473cad9fe9e2aa7a159c6933e3d11bd4b71ceb51a401da3b51f4e358",
+        "asn": 64512,
+        "routerID": "198.18.10.2"
+      }
+    }
+  },
+  "journal": {
+    "Record": {
+      "Version": 1,
+      "Domain": {
+        "InstallationUID": "7b2caa55-3f84-43ad-99e9-dcaad600a6ac",
+        "NodeUID": "46b08606-9b26-4098-90d7-02c14098122b",
+        "BootID": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f",
+        "NetworkNamespace": "NS(4:4026532378)",
+        "ConfigDigest": "58f2256208fc2afd171c4843d1fb0706a65e099d0a8830998dc6f61170a1d237"
+      },
+      "Sequence": 3,
+      "State": {
+        "Version": 1,
+        "Incarnation": "9ea2bba0a5236dae0c1d85668e876aecc9949b7cf96bb35053a21bce41180220",
+        "Receipts": [
+          {
+            "Owned": {
+              "Endpoint": {
+                "NetworkID": "lab-a-ext",
+                "EndpointID": "lab-a-local-endpoint",
+                "Incarnation": "attachment-generation:1",
+                "MACAddress": "02:00:00:fa:00:0a",
+                "IPAddresses": [
+                  "10.100.1.10"
+                ],
+                "VNI": 1000,
+                "RouteDistinguisher": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "LocalVTEP": "198.18.10.2",
+                "NodeName": "evpn-lab-a-ovn",
+                "Chassis": "f0cfa81a-b570-4caf-9fba-39188afa48e4",
+                "Advertise": true,
+                "MACOnly": false
+              },
+              "PathUUID": "db806590-e112-4493-b8f7-e30c8ee87ee1"
+            },
+            "NLRI": "AiUAAPwAAAAD6AAAAAAAAAAAAAAAAAAAMAIAAPoACiAKZAEKAAPo",
+            "Attributes": [
+              "QAEBAA==",
+              "QAMExhIKAg==",
+              "wBAQAAL8AAAAA+gDDAAAAAAACA=="
+            ],
+            "Incarnation": "9ea2bba0a5236dae0c1d85668e876aecc9949b7cf96bb35053a21bce41180220"
+          },
+          {
+            "Owned": {
+              "Endpoint": {
+                "NetworkID": "lab-a-ext",
+                "EndpointID": "lab-a-survivor-endpoint",
+                "Incarnation": "attachment-generation:1",
+                "MACAddress": "02:00:00:fa:00:0b",
+                "IPAddresses": [
+                  "10.100.1.11"
+                ],
+                "VNI": 1000,
+                "RouteDistinguisher": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "LocalVTEP": "198.18.10.2",
+                "NodeName": "evpn-lab-a-ovn",
+                "Chassis": "f0cfa81a-b570-4caf-9fba-39188afa48e4",
+                "Advertise": true,
+                "MACOnly": false
+              },
+              "PathUUID": "dab9bab7-3d31-431a-9178-2040d7ae8d2b"
+            },
+            "NLRI": "AiUAAPwAAAAD6AAAAAAAAAAAAAAAAAAAMAIAAPoACyAKZAELAAPo",
+            "Attributes": [
+              "QAEBAA==",
+              "QAMExhIKAg==",
+              "wBAQAAL8AAAAA+gDDAAAAAAACA=="
+            ],
+            "Incarnation": "9ea2bba0a5236dae0c1d85668e876aecc9949b7cf96bb35053a21bce41180220"
+          }
+        ]
+      },
+      "Pending": null
+    },
+    "SHA256": "1c6ec95d3f3cd880957e1a5a6e4596672faa3d282499898668c6bca733bf56bf"
+  }
+}

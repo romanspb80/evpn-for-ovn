@@ -8,10 +8,11 @@ WORKER="${KIND_CLUSTER}-worker"
 EVIDENCE_DIR="${EVPN_OPERATOR_EVIDENCE_ROOT:-/tmp/evpn-operator-e2e}/attempt-${RUN_ID}"
 KUBECONFIG="${EVIDENCE_DIR}/kubeconfig"
 IMAGE="evpn4ovn/operator-e2e:${RUN_ID,,}"
-BASE_ID="sha256:f01f29f4d8b1fd4f377103015aa7b7dab6f8189416ce2a363f63d7e538c4e5a7"
-OVN_IMAGE="evpn4ovn/ovn-ovs:kind-26.09"
+source "${ROOT}/tools/lib/ovn-image-selection.sh"
+select_ovn_image
 OPERATOR_INSTALLED=0
 export ROOT KIND_CLUSTER WORKER EVIDENCE_DIR KUBECONFIG
+source "${ROOT}/tools/lib/e2e-artifact-cache.sh"
 source "${ROOT}/tools/lib/containerlab-e2e.sh"
 source "${ROOT}/tools/lib/cni-agent-image-test.sh"
 source "${ROOT}/tools/lib/cni-evpn-export-test.sh"
@@ -46,20 +47,26 @@ cleanup() {
 mkdir -p "${EVIDENCE_DIR}/build"
 trap cleanup EXIT
 test_image_snapshot
-test_image_ensure_base
+record_e2e_build_inputs
 test_image_require_new_tag "${IMAGE}"
-docker image inspect "${OVN_IMAGE}" evpn4ovn/app:kind >/dev/null
+docker image inspect "${OVN_IMAGE}" >/dev/null
+[[ "$(docker image inspect "${OVN_IMAGE}" --format '{{.Id}}')" == "${OVN_ID}" ]] || {
+  echo "OVN image identity mismatch" >&2; exit 1;
+}
 (
   cd "${ROOT}"
   CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/operator" ./deploy/operator
   CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/evpn-node-agent" ./cmd/evpn-node-agent
   CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/provider-grpc-proxy" ./tools/e2e/operator/grpc-proxy
+  for service in ovsdb_mgmt evpn_mgmt bgp_ad_handler; do
+    CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/${service}" "./services/${service}"
+  done
 )
 cp "${ROOT}/deploy/operator/core-resources.yaml" "${EVIDENCE_DIR}/build/core-resources.yaml"
-docker build --quiet -t "${IMAGE}" -f "${ROOT}/tools/e2e/operator/Dockerfile" "${EVIDENCE_DIR}/build"
-test_image_record_created "${IMAGE}"
+build_e2e_image "${IMAGE}" "${ROOT}/tools/e2e/operator/Dockerfile" "${EVIDENCE_DIR}/build"
 e2e_lab_up cni
-kind load docker-image --name "${KIND_CLUSTER}" "${IMAGE}" "${OVN_IMAGE}" evpn4ovn/app:kind
+load_ovn_kind_image
+load_e2e_image "${IMAGE}"
 k wait --for=condition=Ready nodes --all --timeout=180s
 k label node "${WORKER}" evpn.romanspb80.github.io/dataplane-ready=true
 export_setup_provider
@@ -152,6 +159,7 @@ spec:
   appNamespace: operator-apps
   ovnNamespace: operator-ovn
   ovnImage: ${OVN_IMAGE}
+  appImage: ${IMAGE}
   nodeAgent:
     enabled: true
     image: ${IMAGE}
@@ -182,18 +190,37 @@ k -n evpn-operator-system rollout status deployment/evpn-core-operator --timeout
 k -n evpn-installation patch evpncore/core --subresource=status --type=merge -p '{"status":{"managedResources":[]}}'
 for i in $(seq 1 60); do
   inventory="$(k -n evpn-installation get evpncore/core -o jsonpath='{.status.managedResources[*].uid}')"
-  if [[ "$(wc -w <<<"${inventory}")" == 9 ]]; then break; fi
+  if [[ "$(wc -w <<<"${inventory}")" == 3 ]]; then break; fi
   sleep 1
 done
-[[ "$(wc -w <<<"${inventory}")" == 9 ]]
-# Namespace rollback must restore declarative endpoints, not preserve old DNS.
+[[ "$(wc -w <<<"${inventory}")" == 3 ]]
+k -n evpn-installation get evpncore/core -o json >"${EVIDENCE_DIR}/journal-restored.json"
+python3 - "${EVIDENCE_DIR}" <<'INVENTORY_PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+def identities(name):
+    rows = json.loads((root / name).read_text())["status"]["managedResources"]
+    result = {(row["apiVersion"], row["kind"], row["namespace"], row["name"]): row["uid"] for row in rows}
+    expected = {("v1", "Service", "operator-ovn", "ovn-ovs"),
+                ("apps/v1", "Deployment", "operator-ovn", "ovn-ovs"),
+                ("apps/v1", "DaemonSet", "operator-apps", "evpn-node-agent")}
+    assert len(rows) == len(result) == 3 and result.keys() == expected, rows
+    assert all(result.values()), rows
+    return result
+assert identities("core-ready.json") == identities("journal-restored.json"), "restored resource UUIDs differ"
+print("exact-Netlink-resource-journal-restored=PASS")
+INVENTORY_PY
+# Namespace rollback must restore the Netlink profile, never legacy management APIs.
 k -n evpn-installation patch evpncore/core --type=merge -p '{"spec":{"appNamespace":"evpn-system","ovnNamespace":"ovn-system"}}'
 wait_current_ready
-[[ "$(k -n evpn-system get deployment/ovsdb-mgmt -o jsonpath='{.spec.template.spec.containers[0].env[0].value}')" == tcp:ovn-ovs.ovn-system.svc.cluster.local:6641 ]]
-[[ "$(k -n evpn-system get deployment/bgp-ad-handler -o jsonpath='{.spec.template.spec.containers[0].env[2].value}')" == ovsdb-mgmt.evpn-system.svc.cluster.local:50053 ]]
+[[ "$(k -n evpn-system get ds/evpn-node-agent -o jsonpath='{.spec.template.spec.containers[0].image}')" == "${IMAGE}" ]]
+[[ "$(k -n ovn-system get deployment/ovn-ovs -o jsonpath='{.spec.template.spec.containers[0].image}')" == "${OVN_IMAGE}" ]]
+[[ "$(k -n ovn-system get service/ovn-ovs -o jsonpath='{.spec.selector.app}')" == ovn-ovs ]]
 k -n evpn-installation patch evpncore/core --type=merge -p '{"spec":{"appNamespace":"operator-apps","ovnNamespace":"operator-ovn"}}'
 wait_current_ready
-[[ "$(k -n operator-apps get deployment/ovsdb-mgmt -o jsonpath='{.spec.template.spec.containers[0].env[0].value}')" == tcp:ovn-ovs.operator-ovn.svc.cluster.local:6641 ]]
+[[ "$(k -n operator-apps get ds/evpn-node-agent -o jsonpath='{.spec.template.spec.containers[0].image}')" == "${IMAGE}" ]]
+[[ "$(k -n operator-ovn get deployment/ovn-ovs -o jsonpath='{.spec.template.spec.containers[0].image}')" == "${OVN_IMAGE}" ]]
+[[ "$(k -n operator-ovn get service/ovn-ovs -o jsonpath='{.spec.selector.app}')" == ovn-ovs ]]
 [[ "$(k -n operator-apps get pods -l app=evpn-node-agent -o jsonpath='{.items[0].spec.nodeName}')" == "${WORKER}" ]]
 [[ "$(k -n operator-ovn get pods -l app=ovn-ovs -o jsonpath='{.items[0].spec.nodeName}')" == "${WORKER}" ]]
 echo "restart, missing-journal-recovery, namespace-round-trip, exact-node-placement=PASS"
