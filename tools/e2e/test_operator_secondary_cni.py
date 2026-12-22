@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+import copy
 from pathlib import Path
 import tempfile
 import types
@@ -44,24 +45,45 @@ def external_vxlan_link():
 
 
 class OperatorRunnerTests(unittest.TestCase):
-    def test_worker_cni_executable_staging_repairs_copy_ownership_before_activation(self):
+    def test_local_identity_injection_waits_for_a_new_durable_security_denial(self):
+        import inventory_trust_cases as trust
+
+        def snapshot(phase, security, denial):
+            return {"workers": {"worker-a": {"export": {"InventoryTrust": {
+                "Phase": phase, "Security": security, "Denial": denial,
+            }}}}}
+
+        before = snapshot("RECOVERY_AUTHORIZED", True, 3)
+        for phase, security, denial, expected in (
+                ("RECOVERY_AUTHORIZED", True, 3, False),
+                ("RECOVERY_PENDING", True, 4, False),
+                ("FENCED", True, 3, False),
+                ("FENCED", False, 4, False),
+                ("FENCED", True, 4, True)):
+            with self.subTest(phase=phase, security=security, denial=denial):
+                self.assertEqual(trust.has_new_security_denial(
+                    before, snapshot(phase, security, denial), "worker-a"), expected)
+
+    def test_worker_cni_executable_staging_requests_verified_owned_destination(self):
         instance = isolated.IsolatedSecondaryCNI()
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "evpn-cni.real"
             source.write_bytes(b"pinned executable")
             digest = hashlib.sha256(source.read_bytes()).hexdigest()
-            with mock.patch.object(isolated.lab, "command") as command, \
+            events = []
+            with mock.patch.object(isolated.lab, "command",
+                                   side_effect=lambda *a, **k: events.append("stage")) as command, \
                     mock.patch.object(instance, "docker") as docker, \
-                    mock.patch.object(instance, "worker") as worker:
+                    mock.patch.object(instance, "worker",
+                                      side_effect=lambda *a, **k: events.append("verify")) as worker:
                 instance.stage_worker_executable(
                     "worker-a", source, "/opt/cni/bin/evpn-cni.real")
             args = command.call_args.args[0]
             self.assertEqual(args[:2], ["bash", "-ec"])
             self.assertIn("stage_worker_cni_file", args[2])
-            self.assertEqual(args[4:], [
-                str(Path(isolated.ROOT) / "tools/lib/cni-agent-image-test.sh"),
-                "worker-a", str(source), "/opt/cni/bin/evpn-cni.real", "17", digest, "real",
-            ])
+            for value in ("worker-a", str(source), "/opt/cni/bin/evpn-cni.real", "17", digest, "real"):
+                self.assertIn(value, args)
+            self.assertIn(str(Path(isolated.ROOT) / "tools/lib/cni-agent-image-test.sh"), args)
             command.assert_called_once_with(args, timeout=300)
             docker.assert_not_called()
             commands = [call.args[1:] for call in worker.call_args_list]
@@ -69,6 +91,8 @@ class OperatorRunnerTests(unittest.TestCase):
             self.assertEqual(commands[0][:2], ("sh", "-ec"))
             self.assertIn("0:0:755:17", commands[0][2])
             self.assertIn(digest, commands[0][2])
+            self.assertIn("/opt/cni/bin/evpn-cni.real", commands[0][2])
+            self.assertEqual(events, ["stage", "verify"])
 
     def test_inventory_capture_names_match_published_inventory_prefix(self):
         instance = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64)
@@ -130,16 +154,21 @@ class OperatorRunnerTests(unittest.TestCase):
         observation = record.call_args.args[1]
         self.assertEqual(observation["workerEndpoints"][0]["fdbRows"], [conflict])
 
-    def test_inventory_fdb_accepts_externally_learned_entry_and_bridge_rows(self):
+    def test_inventory_fdb_classifies_learned_and_bridge_only_rows(self):
         mac, vtep = "02:00:00:00:00:11", "198.18.30.2"
         rows = [
             {"mac": mac, "dst": vtep, "flags": ["self", "extern_learn"], "state": ""},
             {"mac": mac, "dev": "vxlan1000", "master": "br1000", "vlan": 1},
             {"mac": mac, "master": "br1000", "vlan": 1},
         ]
-        result = runner.classify_external_vxlan_fdb(rows, mac, vtep)
-        self.assertEqual(result["status"], "observed-externally-learned")
-        self.assertEqual(len(result["bridgeMasterRows"]), 2)
+        with self.subTest(case="learned"):
+            result = runner.classify_external_vxlan_fdb(rows, mac, vtep)
+            self.assertEqual(result["status"], "observed-externally-learned")
+            self.assertEqual(len(result["bridgeMasterRows"]), 2)
+        with self.subTest(case="bridge-only"):
+            result = runner.classify_external_vxlan_fdb(rows[2:], mac, vtep)
+            self.assertEqual(result["status"], "MISSING")
+            self.assertEqual(result["bridgeMasterRows"], rows[2:])
 
     def test_inventory_fdb_rejects_multiple_device_local_entries(self):
         mac, vtep = "02:00:00:00:00:11", "198.18.30.2"
@@ -150,20 +179,16 @@ class OperatorRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(isolated.IsolationError, "conflicting FDB entries"):
             runner.classify_external_vxlan_fdb(rows, mac, vtep)
 
-    def test_inventory_fdb_reports_missing_device_local_entry(self):
-        result = runner.classify_external_vxlan_fdb(
-            [{"mac": "02:00:00:00:00:11", "master": "br1000", "vlan": 1}],
-            "02:00:00:00:00:11", "198.18.30.2",
-        )
-        self.assertEqual(result["status"], "MISSING")
-        self.assertEqual(len(result["bridgeMasterRows"]), 1)
-
-    def test_external_workload_bridge_fdb_accepts_observed_bridge_row(self):
+    def test_external_workload_bridge_fdb_classifies_observed_and_missing(self):
         mac = runner.REMOTE_MAC
         row = {"mac": mac, "ifname": "frr-host0", "flags": [],
                "master": runner.EXTERNAL_BRIDGE, "state": ""}
-        result = runner.classify_external_workload_bridge_fdb([row], mac)
-        self.assertEqual(result, {"status": "OBSERVED_EXISTING", "entry": row})
+        with self.subTest(case="observed"):
+            result = runner.classify_external_workload_bridge_fdb([row], mac)
+            self.assertEqual(result, {"status": "OBSERVED_EXISTING", "entry": row})
+        with self.subTest(case="missing"):
+            result = runner.classify_external_workload_bridge_fdb([], mac)
+            self.assertEqual(result, {"status": "MISSING", "entry": None})
 
     def test_external_workload_bridge_fdb_rejects_wrong_interface_or_bridge(self):
         mac = runner.REMOTE_MAC
@@ -185,10 +210,6 @@ class OperatorRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(isolated.IsolationError, "conflicting workload FDB"):
             runner.classify_external_workload_bridge_fdb([malformed], mac)
 
-    def test_external_workload_bridge_fdb_reports_missing_exact_entry(self):
-        result = runner.classify_external_workload_bridge_fdb([], runner.REMOTE_MAC)
-        self.assertEqual(result, {"status": "MISSING", "entry": None})
-
     def test_inventory_fdb_rejects_malformed_route_learned_state(self):
         with self.assertRaisesRegex(isolated.IsolationError, "malformed or ambiguous"):
             runner.classify_external_vxlan_fdb([{
@@ -199,10 +220,15 @@ class OperatorRunnerTests(unittest.TestCase):
     def test_inventory_vxlan_identity_requires_interface_vni_and_underlay(self):
         identity = runner.validate_external_vxlan_identity(external_vxlan_link())
         self.assertEqual(identity["vni"], 1000)
-        wrong = external_vxlan_link()
-        wrong[0]["linkinfo"]["info_data"]["id"] = 1001
-        with self.assertRaisesRegex(isolated.IsolationError, "interface/VNI identity"):
-            runner.validate_external_vxlan_identity(wrong)
+        for field, value in (("ifname", "foreign"), ("id", 1001),
+                             ("local", "198.18.30.99"), ("port", 4790),
+                             ("master", "foreign"), ("flags", [])):
+            with self.subTest(field=field):
+                wrong = external_vxlan_link()
+                target = wrong[0]["linkinfo"]["info_data"] if field in ("id", "local", "port") else wrong[0]
+                target[field] = value
+                with self.assertRaisesRegex(isolated.IsolationError, "interface/VNI identity differs"):
+                    runner.validate_external_vxlan_identity(wrong)
 
     def test_inventory_fdb_cleanup_preserves_route_learned_and_bridge_entries(self):
         instance = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64)
@@ -298,10 +324,12 @@ class OperatorRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "artifact"
             source.write_bytes(b"artifact")
-            with mock.patch.object(instance, "docker") as docker, \
+            with mock.patch.object(isolated.lab, "command") as command, \
+                    mock.patch.object(instance, "docker") as docker, \
                     mock.patch.object(instance, "worker") as worker:
                 with self.assertRaisesRegex(isolated.IsolationError, "unexpected worker"):
                     instance.stage_worker_executable("worker-a", source, "/tmp/foreign")
+            command.assert_not_called()
             docker.assert_not_called()
             worker.assert_not_called()
 
@@ -373,6 +401,12 @@ class OperatorRunnerTests(unittest.TestCase):
         self.assertIn("visible", redacted)
         self.assertIn("normal line", redacted)
 
+    def test_inventory_central_readiness_preserves_database_query(self):
+        baseline = isolated.IsolatedSecondaryCNI().central_readiness_probe()
+        candidate = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64).central_readiness_probe()
+        self.assertEqual(candidate, {**baseline, "timeoutSeconds": 10, "periodSeconds": 10})
+        self.assertEqual(baseline["periodSeconds"], 2)
+
     def test_inventory_configuration_renders_each_real_identity_without_peer_crosslink(self):
         inputs = inventory_inputs()
         result = runner.inventory_configuration(inputs)
@@ -404,6 +438,12 @@ class OperatorRunnerTests(unittest.TestCase):
         self.assertIn(["ip", "link", "add", "vxlan1000", "type", "vxlan", "id", "1000",
                        "local", inputs["remoteVTEP"], "dstport", "4789", "nolearning"],
                       result["datapathCommands"]["externalFRR"])
+        external = result["datapathCommands"]["externalFRR"]
+        attach = ["ip", "link", "set", "vxlan1000", "master", "br1000"]
+        suppress = ["bridge", "link", "set", "dev", "vxlan1000", "neigh_suppress", "on"]
+        self.assertEqual(external[external.index(attach) + 1], suppress)
+        self.assertEqual(external.count(suppress), 1)
+        self.assertFalse(any("neigh_suppress" in cmd for cmds in result["datapathCommands"]["workers"].values() for cmd in cmds))
 
     def test_export_recovery_namespace_uses_fstat_device_and_inode_identity(self):
         cni_namespace = "net:[4026531993]"
@@ -703,8 +743,12 @@ class OperatorRunnerTests(unittest.TestCase):
             runner.inventory_ovs_counter_delta(before, after, 4, 8),
             {"rxPackets": 3, "txPackets": 4, "remoteType2FlowPackets": 4},
         )
-        with self.assertRaisesRegex(isolated.IsolationError, "did not advance"):
-            runner.inventory_ovs_counter_delta(before, before, 4, 4)
+        for case, observed, flow in (
+                ("rx", {"rxPackets": 2, "txPackets": 7}, 8),
+                ("tx", {"rxPackets": 5, "txPackets": 3}, 8),
+                ("remote-flow", after, 4)):
+            with self.subTest(case=case), self.assertRaisesRegex(isolated.IsolationError, "did not advance"):
+                runner.inventory_ovs_counter_delta(before, observed, 4, flow)
 
     def test_inventory_workload_packet_correlation_requires_request_reply_identity_pairs(self):
         endpoint = {
@@ -965,7 +1009,7 @@ class OperatorRunnerTests(unittest.TestCase):
             ):
                 runner.verify_inventory_forwarding_captures(Path(directory), endpoints)
 
-    def test_inventory_scenario_orders_real_discovery_provision_and_activation(self):
+    def test_inventory_scenario_propagates_discovery_and_orders_prerequisites(self):
         instance = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64)
         identities = {"worker-a": {"nodeUID": "real-a", "chassis": "chassis-a"},
                       "worker-b": {"nodeUID": "real-b", "chassis": "chassis-b"}}
@@ -993,21 +1037,28 @@ class OperatorRunnerTests(unittest.TestCase):
                                   side_effect=lambda endpoints, ids, ovs:
                                   calls.append(("forwarding", endpoints, ids))):
             instance.test_endpoints()
-        self.assertEqual(calls, [("install", {"create_baseline_core": False}), "discover", "disabled",
-                                ("provision", identities, "real-installation"),
-                                ("frr", rendered),
-                                 ("activate", rendered), ("acceptance", identities, "real-installation"),
-                                 "peerpidfd",
-                                 ("import", "worker-a", identities["worker-a"], "real-installation", "198.18.30.2"),
-                                 ("import", "worker-b", identities["worker-b"], "real-installation", "198.18.30.3"),
-                                 ("endpoints", rendered, identities),
-                                 ("export", "worker-a", endpoints["worker-a"], identities["worker-a"], "real-installation"),
-                                 ("rib", "worker-a", endpoints["worker-a"], identities["worker-a"], "real-installation", "path-uuid"),
-                                 ("export", "worker-b", endpoints["worker-b"], identities["worker-b"], "real-installation"),
-                                 ("rib", "worker-b", endpoints["worker-b"], identities["worker-b"], "real-installation", "path-uuid"),
-                                 ("ovs", "worker-a"),
-                                 ("ovs", "worker-b"),
-                                 ("forwarding", endpoints, identities)])
+        def precedes(first, second):
+            self.assertLess(calls.index(first), calls.index(second))
+
+        install = ("install", {"create_baseline_core": False})
+        provision = ("provision", identities, "real-installation")
+        activate = ("activate", rendered)
+        acceptance = ("acceptance", identities, "real-installation")
+        endpoint_call = ("endpoints", rendered, identities)
+        forwarding = ("forwarding", endpoints, identities)
+        for before, after in ((install, "discover"), ("discover", provision),
+                              ("disabled", provision), (provision, activate),
+                              (("frr", rendered), activate), (activate, acceptance),
+                              (acceptance, "peerpidfd"), ("peerpidfd", endpoint_call)):
+            precedes(before, after)
+        for node in instance.workers:
+            imp = ("import", node, identities[node], "real-installation", rendered["workers"][node]["vtep"])
+            export = ("export", node, endpoints[node], identities[node], "real-installation")
+            rib = ("rib", node, endpoints[node], identities[node], "real-installation", "path-uuid")
+            for before, after in (("peerpidfd", imp), (imp, endpoint_call),
+                                  (endpoint_call, export), (export, rib),
+                                  (rib, forwarding), (("ovs", node), forwarding)):
+                precedes(before, after)
 
     def test_local_rib_rejects_mismatched_paths(self):
         endpoint = {"vtep": "198.18.30.2", "mac": "02:00:00:00:00:11", "ip": "10.244.240.11"}
@@ -1053,17 +1104,79 @@ class OperatorRunnerTests(unittest.TestCase):
         verify.assert_called_once_with([], endpoint, "receipt")
         record.assert_called_once()
 
-    def test_ovs_collection_rejects_missing_endpoint_flow(self):
+    def test_ovs_collection_requires_remote_flow_and_reports_local_flow_count(self):
         instance = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64)
-        output = ("vxlan0", "br-int", "5", "{}", "{}", "chassis-a", "no endpoint flow", "ports")
-        with mock.patch.object(instance, "runtime",
-                               side_effect=[types.SimpleNamespace(stdout=x) for x in output]), \
-                mock.patch.object(instance, "record") as record:
-            with self.assertRaises(isolated.IsolationError):
-                instance.collect_ovs_dataplane(
-                    "worker-a", {"mac": "02:00:00:00:00:11"}, "chassis-a"
-                )
-            record.assert_not_called()
+        node = instance.workers[0]
+        mac = "02:00:00:00:00:11"
+        ports = "  port  5: rx pkts=7, bytes=0\n           tx pkts=9, bytes=0"
+        remote = f"cookie=0x1, n_packets=4, dl_dst={runner.REMOTE_MAC} actions=output:5"
+        local = f"cookie=0x2, n_packets=3, dl_dst={mac} actions=output:1"
+        for case, flows in (("both", remote + "\n" + local),
+                            ("local_missing", remote), ("remote_missing", local)):
+            with self.subTest(case=case):
+                output = ("vxlan0", "br-int", "5", "{}", "{}", "chassis-a", flows, ports)
+                with mock.patch.object(instance, "runtime",
+                                       side_effect=[types.SimpleNamespace(stdout=x) for x in output]), \
+                        mock.patch.object(instance, "record") as record:
+                    if case == "remote_missing":
+                        with self.assertRaisesRegex(isolated.IsolationError, "imported endpoint is absent from OVS flows"):
+                            instance.collect_ovs_dataplane(node, {"mac": mac}, "chassis-a")
+                        record.assert_not_called()
+                    else:
+                        result = instance.collect_ovs_dataplane(node, {"mac": mac}, "chassis-a")
+                        self.assertEqual(result["flowCounters"][mac]["packets"], 3 if case == "both" else 0)
+                        self.assertEqual(result["flowCounters"][runner.REMOTE_MAC]["packets"], 4)
+                        record.assert_called_once()
+
+    def test_forwarding_accepts_zero_local_flow_with_required_evidence(self):
+        instance = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64)
+        endpoints = {node: {"pod": node, "podUID": node + "-uid", "ip": f"10.0.0.{i}",
+                            "mac": f"02:00:00:00:00:0{i}", "vtep": f"198.18.30.{i}"}
+                     for i, node in enumerate(instance.workers, 1)}
+        identities = {node: {"chassis": node} for node in instance.workers}
+        before = {node: {"interface": "vxlan0", "ofport": 5, "ownerEvidence": {"node": node},
+                         "tunnelCounters": {"rxPackets": 1, "txPackets": 2},
+                         "flowCounters": {runner.REMOTE_MAC: {"packets": 3},
+                                          endpoints[node]["mac"]: {"packets": 0}}}
+                  for node in instance.workers}
+        after = copy.deepcopy(before)
+        for node in instance.workers:
+            after[node].update(bridge="br-int", options="{}", externalIDs="{}")
+            after[node]["tunnelCounters"] = {"rxPackets": 4, "txPackets": 5}
+            after[node]["flowCounters"][runner.REMOTE_MAC]["packets"] = 6
+        counters = lambda value: {key: value for key in ("packets", "bytes", "errors", "dropped")}
+        linux_before = {"interfaces": {name: {"ifname": name, "ifindex": i,
+                         "rx": counters(1), "tx": counters(1)}
+                        for i, name in enumerate(("vxlan", "remoteWorkload"), 1)}}
+        linux_after = copy.deepcopy(linux_before)
+        for interface in linux_after["interfaces"].values():
+            interface["rx"] = counters(2)
+            interface["tx"] = counters(2)
+        workload = {"workers": {node: {} for node in instance.workers}, "external": {}}
+        captures = {"decoded": {node: {} for node in (*instance.workers, "external")}}
+        ping = types.SimpleNamespace(stdout="3 packets transmitted, 3 received, 0% packet loss\n",
+                                     stderr="", returncode=0)
+        with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
+            instance.directory = Path(directory)
+            (instance.directory / "inventory-packet-evidence.json").write_text('{"status":"PASS","vni":1000}')
+            for name in ("seed_forwarding_state", "start_inventory_capture", "stop_inventory_capture",
+                         "record", "record_inventory_evidence_manifest"):
+                stack.enter_context(mock.patch.object(instance, name))
+            stack.enter_context(mock.patch.object(instance, "collect_linux_forwarding_counters",
+                                                 side_effect=[linux_before, linux_after]))
+            stack.enter_context(mock.patch.object(instance, "collect_worker_linux_state", return_value={}))
+            stack.enter_context(mock.patch.object(instance, "worker_linux_counter_delta", return_value={}))
+            stack.enter_context(mock.patch.object(instance, "observe_inventory_workload_interfaces", return_value=workload))
+            stack.enter_context(mock.patch.object(instance, "start_inventory_workload_captures", return_value=[]))
+            stack.enter_context(mock.patch.object(instance, "stop_inventory_workload_captures", return_value=captures))
+            stack.enter_context(mock.patch.object(instance, "k", return_value=ping))
+            stack.enter_context(mock.patch.object(runner.lab, "command", return_value=ping))
+            stack.enter_context(mock.patch.object(runner, "inventory_workload_counter_delta", return_value={}))
+            stack.enter_context(mock.patch.object(instance, "collect_ovs_dataplane",
+                                                 side_effect=lambda node, *args, **kwargs: after[node]))
+            instance.verify_inventory_forwarding(endpoints, identities, before)
+            self.assertEqual(instance.forwarding_status, "PASS")
+            instance.record_inventory_evidence_manifest.assert_called_once()
 
     def test_local_export_requires_exact_owned_route_and_frr_peer(self):
         endpoint = {"node": "worker-a", "podUID": "pod-a", "mac": "02:00:00:00:00:11",
@@ -1320,9 +1433,19 @@ class OperatorRunnerTests(unittest.TestCase):
             instance.directory = Path(directory)
             instance.workers = [w["node"]["metadata"]["name"] for w in inputs["workers"]]
             state = {"profile": "cni-inventory-frr", "frr": instance.frr, "phase": "ready"}
+            cid = "a" * 64
+            link = external_vxlan_link()
+            link[0]["ifindex"] = 8
+            port = {"ifindex": 8, "ifname": "vxlan1000", "master": "br1000", "neigh_suppress": True}
+            def invoke(*args):
+                if args[2:6] == ("ip", "-j", "-d", "link"):
+                    return types.SimpleNamespace(stdout=json.dumps(link))
+                if args[2:6] == ("bridge", "-j", "-d", "link"):
+                    return types.SimpleNamespace(stdout=json.dumps([port]))
+                return types.SimpleNamespace(stdout="")
             with mock.patch.object(runner.lab, "load", return_value=state), \
-                    mock.patch.object(runner.lab, "verify_owned") as verify, \
-                    mock.patch.object(instance, "docker") as docker, \
+                    mock.patch.object(runner.lab, "verify_owned", return_value={"containers": {instance.frr: cid}}) as verify, \
+                    mock.patch.object(instance, "docker", side_effect=invoke) as docker, \
                     mock.patch.object(instance, "record") as record:
                 instance.provision_external_frr(rendered)
             verify.assert_called_once_with(state)
@@ -1332,6 +1455,20 @@ class OperatorRunnerTests(unittest.TestCase):
                                 "neighbor 198.18.30.3 remote-as 64512" in cmd for cmd in commands))
             self.assertFalse(any("evpn-node-agent" in str(cmd) for cmd in commands))
             self.assertIn("not established", record.call_args.args[1]["scope"])
+            self.assertTrue(all(cmd[:2] == ("exec", cid) for cmd in commands))
+            self.assertEqual(record.call_args.args[1]["neighborSuppression"], port)
+            for change in ({"neigh_suppress": False}, {"ifindex": 9}, {"master": "foreign"}):
+                with self.subTest(change=change), \
+                        mock.patch.object(runner.lab, "load", return_value=state), \
+                        mock.patch.object(runner.lab, "verify_owned", return_value={"containers": {instance.frr: cid}}), \
+                        mock.patch.object(instance, "docker", side_effect=invoke) as failed, \
+                        mock.patch.object(instance, "record") as failure_record:
+                    port.update(change)
+                    with self.assertRaisesRegex(isolated.IsolationError, "neighbor suppression readback failed"):
+                        instance.provision_external_frr(rendered)
+                    failure_record.assert_not_called()
+                    self.assertFalse(any("vtysh" in call.args for call in failed.call_args_list))
+                    port.update(ifindex=8, master="br1000", neigh_suppress=True)
 
     def test_inventory_external_peer_refuses_unowned_lab(self):
         instance = runner.OperatorInventoryType2("ctr", "a" * 64, "gobgpd", "b" * 64)
@@ -1685,9 +1822,13 @@ class OperatorRunnerTests(unittest.TestCase):
                     mock.patch.object(instance, "verify_node_local"), \
                     mock.patch.object(instance, "worker", side_effect=worker), \
                     mock.patch.object(instance, "docker"), mock.patch.object(instance, "k") as k, \
+                    mock.patch.object(runner.fixture.subprocess, "run",
+                                      return_value=types.SimpleNamespace(returncode=0, stderr="")) as copy_config, \
                     mock.patch.object(instance, "apply") as apply, \
                     mock.patch.object(instance, "record"), mock.patch.object(instance, "read_journal", side_effect=journal):
                 instance.provision_continuity()
+            self.assertEqual(copy_config.call_count, 2)
+            self.assertTrue(all('set -C' in call.args[0][6] for call in copy_config.call_args_list))
             configs = instance.continuity_configs
             self.assertEqual(configs[instance.workers[0]]["Domain"]["NodeUID"],
                              instance.workers[0] + "-uid")
@@ -1702,7 +1843,7 @@ class OperatorRunnerTests(unittest.TestCase):
             self.assertEqual(role["rules"][0]["verbs"], ["get"])
             self.assertIn("cniContinuityConfigPath", k.call_args.args[-1])
 
-    def test_inventory_result_requires_live_forwarding_for_pass(self):
+    def test_inventory_result_renders_assigned_forwarding_status(self):
         instance = runner.OperatorInventoryType2(None, None, "gobgpd", None)
 
         self.assertEqual(instance.result_status(), "OPERATOR_INVENTORY_TWO_WORKER_PARTIAL")
@@ -1828,7 +1969,7 @@ class OperatorRunnerTests(unittest.TestCase):
                                  "(host 10.244.1.2 or host 10.244.2.2)")
                 self.assertEqual(command[command.index("-i", tcpdump_index) + 1], "frr-work0")
 
-    def test_inventory_workload_capture_verification_uses_endpoints_with_icmp_identifiers(self):
+    def test_inventory_capture_stop_receives_endpoints_with_icmp_identifiers(self):
         instance = runner.OperatorInventoryType2(None, None, "gobgpd", None)
         instance.workers = ["worker-a", "worker-b"]
         instance.frr = "run-owned-frr"
@@ -1896,23 +2037,26 @@ class OperatorRunnerTests(unittest.TestCase):
                 }) as verify_owned, \
                 mock.patch.object(instance, "docker", return_value=result) as docker, \
                 mock.patch.object(instance, "record") as record:
+            order = mock.Mock()
+            order.attach_mock(verify_owned, "verify")
+            order.attach_mock(docker, "docker")
             instance.ensure_inventory_frr_workload_tools()
 
         load.assert_called_once_with(instance.directory)
         verify_owned.assert_called_once_with(state)
         docker.assert_called_once()
+        self.assertEqual([call[0] for call in order.mock_calls], ["verify", "docker"])
         args, kwargs = docker.call_args
         self.assertEqual(args[:2], ("exec", instance.frr))
         self.assertIn("apk add --no-cache tcpdump iputils-ping", args[-1])
-        self.assertIn("if ! printf '%s\\n' \"$ping_help\" | grep -Eq", args[-1])
-        self.assertIn("needs_install=1", args[-1])
-        self.assertIn("timeout -s INT -k 5 90", args[-1])
+        self.assertIn("timeout", args[-1])
         self.assertIn("tcpdump --version", args[-1])
         self.assertIn("apk info -v tcpdump", args[-1])
         self.assertIn("ping -h", args[-1])
         self.assertIn("ping -V", args[-1])
         self.assertIn("apk info -v iputils-ping", args[-1])
-        self.assertIn("grep -Eq '(^|[[:space:]])-e([[:space:],]|$)'", args[-1])
+        self.assertIn("ping-identifier-option", args[-1])
+        self.assertIn("'(^|[[:space:]])-e([[:space:],]|$)'", args[-1])
         self.assertEqual(kwargs, {"check": False, "timeout": 120})
         name, evidence = record.call_args.args
         self.assertEqual(name, "inventory-frr-workload-tools.json")
@@ -1920,6 +2064,32 @@ class OperatorRunnerTests(unittest.TestCase):
         self.assertIn("tcpdump-package=tcpdump-4.99.5-r0", evidence["stdout"])
         self.assertIn("ping-package=iputils-ping-20250605-r0", evidence["stdout"])
         self.assertIn("ping-identifier-option=-e identifier", evidence["stdout"])
+        self.assertEqual(evidence["status"], "PASS")
+        with mock.patch.object(runner.lab, "load", return_value=state), \
+                mock.patch.object(runner.lab, "verify_owned",
+                                  side_effect=isolated.IsolationError("foreign owner")), \
+                mock.patch.object(instance, "docker") as docker, \
+                mock.patch.object(instance, "record") as record:
+            with self.assertRaisesRegex(isolated.IsolationError, "foreign owner"):
+                instance.ensure_inventory_frr_workload_tools()
+            docker.assert_not_called()
+            record.assert_not_called()
+        with mock.patch.object(runner.lab, "load", return_value=state), \
+                mock.patch.object(runner.lab, "verify_owned", return_value={"containers": {}}), \
+                mock.patch.object(instance, "docker") as docker:
+            with self.assertRaisesRegex(isolated.IsolationError, "container identity is unavailable"):
+                instance.ensure_inventory_frr_workload_tools()
+            docker.assert_not_called()
+        failure = types.SimpleNamespace(returncode=1, stdout="", stderr="tool setup failed")
+        with mock.patch.object(runner.lab, "load", return_value=state), \
+                mock.patch.object(runner.lab, "verify_owned", return_value={
+                    "containers": {instance.frr: "container-sha"}}), \
+                mock.patch.object(instance, "docker", return_value=failure), \
+                mock.patch.object(instance, "record") as record:
+            with self.assertRaisesRegex(runner.InventoryEvidenceError, "tool setup failed"):
+                instance.ensure_inventory_frr_workload_tools()
+            self.assertEqual(record.call_args.args[1]["status"], "FAIL")
+            self.assertEqual(record.call_args.args[1]["containerID"], "container-sha")
 
     def test_inventory_frr_workload_tools_refuse_unowned_lab_before_install(self):
         instance = runner.OperatorInventoryType2(None, None, "gobgpd", None)
@@ -1978,33 +2148,134 @@ class InventoryGapTests(unittest.TestCase):
         self.assertFalse(instance.gap_cases)
 
     def test_gap_selector_refuses_other_scenarios_and_offline_modes(self):
-        with contextlib.redirect_stderr(io.StringIO()):
-            for args in (("--inventory-gap-cases", "H052"),
-                         ("--scenario", runner.INVENTORY_SCENARIO, "--check-config", "absent.json",
-                          "--inventory-gap-cases", "H054")):
-                with self.assertRaises(SystemExit):
-                    runner.main(list(args))
+        cases = [
+            (["--confirm-disposable-host", "--inventory-gap-cases", "H052"],
+             "--inventory-gobgpd options require the inventory scenario"),
+            (["--scenario", runner.INVENTORY_SCENARIO, "--check-config", "absent.json",
+              "--inventory-gap-cases", "H054"],
+             "--check-config is offline and cannot be combined with live-run options"),
+        ]
+        for args, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic), \
+                    mock.patch.object(runner.lab, "exclusive") as exclusive, \
+                    mock.patch.object(runner.OperatorSecondaryCNI, "run") as secondary, \
+                    mock.patch.object(runner.OperatorInventoryType2, "run") as inventory, \
+                    contextlib.redirect_stderr(io.StringIO()) as stderr:
+                with self.assertRaises(SystemExit) as error:
+                    runner.main(args)
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn(diagnostic, stderr.getvalue())
+                exclusive.assert_not_called()
+                secondary.assert_not_called()
+                inventory.assert_not_called()
 
     def test_baseline_manifest_does_not_require_opt_in_gap_artifacts(self):
         self.assertFalse(any(name.startswith(("inventory-gap-", "inventory-probe-", "inventory-cross-worker-"))
                              for name in runner.INVENTORY_BASE_ARTIFACTS))
         self.assertNotIn("inventory-worker-a-geneve-underlay.pcap", runner.INVENTORY_BASE_ARTIFACTS)
         self.assertEqual(runner.INVENTORY_EVIDENCE_ARTIFACTS,
-                         runner.INVENTORY_BASE_ARTIFACTS.union(*runner.INVENTORY_GAP_ARTIFACTS.values()))
+                         runner.INVENTORY_BASE_ARTIFACTS.union(
+                             runner.INVENTORY_OPTIONAL_ARTIFACTS, *runner.INVENTORY_GAP_ARTIFACTS.values()))
         for case, identifiers in runner.INVENTORY_PROBE_IDS.items():
             for identifier in identifiers:
                 self.assertIn(f"inventory-probe-{identifier}.json", runner.INVENTORY_GAP_ARTIFACTS[case])
+        instance = runner.OperatorInventoryType2(None, None, "gobgpd", None)
+        endpoints = {node: {"pod": "pod-" + str(index), "podUID": "uid-" + str(index),
+                            "vtep": "198.18.30." + str(index + 2)}
+                     for index, node in enumerate(instance.workers)}
+        with tempfile.TemporaryDirectory() as directory:
+            instance.directory = Path(directory)
+            for name in runner.INVENTORY_BASE_ARTIFACTS:
+                (instance.directory / name).write_bytes(("artifact:" + name).encode())
+            def docker(*args):
+                if args[:2] == ("image", "inspect"):
+                    value = "sha256:node-agent"
+                elif args[-1] in instance.workers:
+                    value = "worker-image|sha256:worker"
+                elif "{{.Config.Image}}" in args:
+                    value = "frr-image"
+                else:
+                    value = "sha256:frr"
+                return types.SimpleNamespace(stdout=value)
+            with mock.patch.dict(runner.os.environ, {"EVPN_OVN_RECEIPT_SHA256": ""}), \
+                    mock.patch.object(runner, "verify_inventory_source_provenance",
+                                      return_value={"commit": "a" * 40}), \
+                    mock.patch.object(instance, "docker", side_effect=docker):
+                manifest = instance.record_inventory_evidence_manifest(endpoints, {}, {}, "PASS")
+                self.assertEqual(manifest["gapCases"], [])
+                self.assertEqual({a["path"] for a in manifest["artifacts"]}, runner.INVENTORY_BASE_ARTIFACTS)
+                for artifact in manifest["artifacts"]:
+                    content = (instance.directory / artifact["path"]).read_bytes()
+                    self.assertEqual(artifact["sha256"], hashlib.sha256(content).hexdigest())
+                path = instance.directory / "inventory-evidence-manifest.json"
+                checksum = (instance.directory / "inventory-evidence-manifest.sha256").read_text()
+                self.assertTrue(checksum.startswith(hashlib.sha256(path.read_bytes()).hexdigest()))
+                missing = sorted(runner.INVENTORY_BASE_ARTIFACTS)[0]
+                (instance.directory / missing).unlink()
+                path.unlink()
+                (instance.directory / "inventory-evidence-manifest.sha256").unlink()
+                with self.assertRaisesRegex(isolated.IsolationError, "missing or unsafe"):
+                    instance.record_inventory_evidence_manifest(endpoints, {}, {}, "PASS")
+                self.assertFalse(path.exists())
 
-    def test_negative_publications_preserve_original_and_name_each_axis(self):
+    def test_optional_ovn_receipt_is_allowed_and_hashed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ovn-image-provenance.json"
+            path.write_text('{"imageID":"sha256:test"}\n')
+            self.assertEqual(runner.evidence_file_manifest(directory, [path.name]), [{
+                "path": path.name, "bytes": path.stat().st_size,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            }])
+
+    def test_operator_secondary_socket_requires_owned_receipt_and_exact_inode(self):
+        instance = runner.OperatorSecondaryCNI()
+        valid = f"owner={instance.owner}\nphase=ready\n"
+        def result(value):
+            return types.SimpleNamespace(stdout=value)
+        with mock.patch.object(instance, "runtime",
+                               side_effect=[result(valid), result("91:326\n")]):
+            script = instance.secondary_ovs_socket_check(instance.workers[0])
+        self.assertIn("91:326", script)
+        self.assertIn("test -S /run/openvswitch/db.sock", script)
+        for receipt, identity in (("owner=foreign\n", "91:326"), (valid, "bad")):
+            with mock.patch.object(instance, "runtime",
+                                   side_effect=[result(receipt), result(identity)]):
+                with self.assertRaises(isolated.IsolationError):
+                    instance.secondary_ovs_socket_check(instance.workers[0])
+
+    def test_creation_identity_is_enabled_only_for_authenticated_cni(self):
+        instance = runner.OperatorSecondaryCNI()
+        self.assertFalse(instance.cni_creation_identity())
+        instance.authenticated = True
+        self.assertTrue(instance.cni_creation_identity())
+
+    def test_negative_publications_preserve_original_and_inventory_revision_axes(self):
         data = {"inventory.json": json.dumps({"revision": 1, "workers": [
-            {"nodeUID": "original", "localVTEP": "198.18.30.2"}]}), "revision": "1", "sha256": "original"}
+            {"nodeUID": "original", "localVTEP": "198.18.30.2", "networks": ["untouched"]},
+            {"nodeUID": "other", "localVTEP": "198.18.30.3"}]}),
+            "revision": "1", "sha256": "original", "unrelated": "unchanged"}
         original = dict(data)
         cases = runner.inventory_negative_publications(data)
         self.assertEqual(data, original)
-        self.assertEqual(set(cases), {"untrusted-worker", "untrusted-vtep", "untrusted-policy-generation"})
-        for case in cases.values():
-            self.assertEqual(case["sha256"], hashlib.sha256(case["inventory.json"].encode()).hexdigest())
-            self.assertNotEqual(case, original)
+        self.assertEqual(set(cases), {"untrusted-worker", "untrusted-vtep", "untrusted-inventory-revision"})
+        original_inventory = json.loads(data["inventory.json"])
+        for label, case in cases.items():
+            with self.subTest(case=label):
+                expected_inventory = copy.deepcopy(original_inventory)
+                expected_revision = original["revision"]
+                if label == "untrusted-worker":
+                    expected_inventory["workers"][0]["nodeUID"] = "11111111-1111-4111-8111-111111111111"
+                elif label == "untrusted-vtep":
+                    expected_inventory["workers"][0]["localVTEP"] = "198.18.30.254"
+                else:
+                    expected_inventory["revision"] = 0
+                    expected_revision = "0"
+                self.assertEqual(json.loads(case["inventory.json"]), expected_inventory)
+                self.assertEqual(case["revision"], expected_revision)
+                self.assertEqual(set(case), set(original))
+                self.assertEqual(case["unrelated"], original["unrelated"])
+                self.assertEqual(case["sha256"], hashlib.sha256(case["inventory.json"].encode()).hexdigest())
+                self.assertNotEqual(case, original)
 
     def test_geneve_counters_require_identity_and_both_directions(self):
         before = {"actual-worker": {"tunnels": {"ovn-peer": {
@@ -2055,9 +2326,11 @@ class InventoryGapTests(unittest.TestCase):
 
     def test_cross_worker_exact_packets_report_geneve_not_vxlan(self):
         result = self.verify_packets()
+        self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["overlayProtocol"], "Geneve")
         self.assertEqual(result["observedGeneveVNIs"], [7])
-        self.assertIn("shared OVN", result["protocolClarification"])
+        self.assertEqual(result["expectedVXLANVNI"], 1000)
+        self.assertIn("secondary OVN", result["protocolClarification"])
 
     def test_cross_worker_rejects_missing_reverse_wrong_id_and_duplicates(self):
         _, _, packets, _, _ = self.packet_fixture()

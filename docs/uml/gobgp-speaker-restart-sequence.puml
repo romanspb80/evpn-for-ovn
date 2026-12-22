@@ -1,7 +1,7 @@
 @startuml
 title GoBGP speaker restart | bounded Operator Type-2 fixture contract
 autonumber
-skinparam backgroundColor #FCFCFD
+skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName DejaVu Sans
 skinparam defaultFontSize 14

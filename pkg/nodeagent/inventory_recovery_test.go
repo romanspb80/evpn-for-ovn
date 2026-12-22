@@ -4,27 +4,116 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/romanspb80/evpn-for-ovn/pkg/evpn"
 	"github.com/romanspb80/evpn-for-ovn/pkg/ownership"
 	"github.com/romanspb80/evpn-for-ovn/pkg/workerinventory"
+	"golang.org/x/time/rate"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
+	ktesting "k8s.io/client-go/testing"
 )
 
 type inventoryTestSpeaker struct {
 	paths       []evpn.Type2RIBPath
 	adds        int
 	snapshotErr error
+}
+
+func TestInventoryAPIAvailabilityClassification(t *testing.T) {
+	resource := schema.GroupResource{Resource: "configmaps"}
+	for _, err := range []error{
+		context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF,
+		apierrors.NewTimeoutError("API deadline", 1),
+		apierrors.NewServerTimeout(resource, "get", 1),
+		apierrors.NewServiceUnavailable("API restarting"),
+		apierrors.NewTooManyRequests("API overloaded", 1),
+		&url.Error{Op: "Get", URL: "https://api", Err: syscall.ECONNREFUSED},
+		&url.Error{Op: "Get", URL: "https://api", Err: syscall.ECONNRESET},
+		errors.New("http2: client connection lost"),
+	} {
+		if !inventoryAPIUnavailable(err) {
+			t.Fatalf("transport or temporary API failure misclassified: %v", err)
+		}
+	}
+	for _, err := range []error{
+		context.Canceled, errors.New("x509: certificate signed by unknown authority"),
+		apierrors.NewForbidden(resource, inventoryConfigMap, errors.New("RBAC revoked")),
+		apierrors.NewUnauthorized("invalid credentials"),
+		apierrors.NewNotFound(resource, inventoryConfigMap),
+	} {
+		if inventoryAPIUnavailable(err) {
+			t.Fatalf("authority rejection masked as temporary availability: %v", err)
+		}
+	}
+}
+
+func TestInventoryClientRateDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	limiter := rate.NewLimiter(rate.Limit(1.0/3600), 1)
+	if !limiter.Allow() {
+		t.Fatal("could not consume initial rate token")
+	}
+	cause := limiter.Wait(ctx)
+	if cause == nil {
+		t.Fatal("rate limiter unexpectedly admitted the request")
+	}
+	err := fmt.Errorf("client rate limiter Wait returned an error: %w", cause)
+	if !inventoryClientRateDeadline(ctx, err) {
+		t.Fatalf("real client-go rate deadline not recognized: %v", err)
+	}
+	for _, invalid := range []error{
+		errors.New(err.Error()), cause, errors.Join(err, errors.New("identity differs")),
+		fmt.Errorf("client rate limiter Wait returned an error: %w", errors.New("rate: Wait(n=2) would exceed context deadline")),
+		fmt.Errorf("client rate limiter Wait returned an error: %w", errors.New("rate: Wait(n=1) exceeds limiter's burst 0")),
+	} {
+		if inventoryClientRateDeadline(ctx, invalid) {
+			t.Fatalf("unrelated rate or joined failure accepted: %v", invalid)
+		}
+	}
+	if inventoryClientRateDeadline(context.Background(), err) {
+		t.Fatal("rate deadline accepted without a context deadline")
+	}
+}
+
+func TestInventoryUncertainObservationCannotMaskIndependentFaults(t *testing.T) {
+	api := &inventoryFailure{Cause: "inventory-api-unavailable", Err: context.DeadlineExceeded}
+	canceled := &inventoryFailure{Cause: "observation-canceled", Err: context.Canceled}
+	for _, err := range []error{api, canceled, errors.Join(api, canceled), fmt.Errorf("wrapped: %w", api)} {
+		if !inventoryObservationPreservesOwnership(err) {
+			t.Fatalf("uncertain observation authorized withdrawal: %v", err)
+		}
+	}
+	for _, fault := range []error{
+		errors.New("unclassified identity failure"),
+		&inventoryFailure{Cause: "publication-integrity", Security: true, Err: errors.New("equivocation")},
+		&inventoryFailure{Cause: "chassis-observation-unavailable", Err: context.DeadlineExceeded},
+	} {
+		for _, err := range []error{errors.Join(api, fault), errors.Join(fault, api),
+			fmt.Errorf("wrapped: %w", errors.Join(canceled, fault))} {
+			if inventoryObservationPreservesOwnership(err) {
+				t.Fatalf("temporary API failure masked independent fault: %v", err)
+			}
+		}
+	}
 }
 
 func TestInventoryMixedFailuresRemainSecurityFenced(t *testing.T) {
@@ -173,9 +262,15 @@ func TestInventoryTwoJournalRecoveryCuts(t *testing.T) {
 		t.Skip("two protected recovery journals require root")
 	}
 	for _, cut := range []string{"prepared", "ready", "final-before-add", "new-denial", "ready-mismatch",
-		"deleted-endpoint", "transient-rib", "invalid-rib", "canceled-rib"} {
+		"deleted-endpoint", "transient-rib", "invalid-rib", "canceled-rib",
+		"api-outage-configmaps", "api-outage-nodes", "api-rate-configmaps", "api-rate-nodes"} {
 		t.Run(cut, func(t *testing.T) {
 			ctx := context.Background()
+			if strings.HasPrefix(cut, "api-rate-") {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+			}
 			w, cfg, remote, cni, opts, cm := inventoryTestFixture(t)
 			opts.JournalDirectory = filepath.Join(t.TempDir(), "inventory")
 			requestDir, err := os.MkdirTemp("/run", "evpn-recovery-cut-")
@@ -185,6 +280,22 @@ func TestInventoryTwoJournalRecoveryCuts(t *testing.T) {
 			t.Cleanup(func() { _ = os.RemoveAll(requestDir) })
 			opts.RecoveryFile = filepath.Join(requestDir, "request.json")
 			source := fake.NewSimpleClientset(cm, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: w.NodeName, UID: types.UID(w.NodeUID)}})
+			apiCase, apiDown := strings.HasPrefix(cut, "api-outage-") || strings.HasPrefix(cut, "api-rate-"), false
+			if apiCase {
+				resource := strings.TrimPrefix(strings.TrimPrefix(cut, "api-outage-"), "api-rate-")
+				source.PrependReactor("get", resource,
+					func(ktesting.Action) (bool, k8sruntime.Object, error) {
+						if apiDown {
+							if strings.HasPrefix(cut, "api-rate-") {
+								limiter := rate.NewLimiter(rate.Limit(1.0/3600), 1)
+								limiter.Allow()
+								return true, nil, fmt.Errorf("client rate limiter Wait returned an error: %w", limiter.Wait(ctx))
+							}
+							return true, nil, apierrors.NewTimeoutError("injected API outage", 1)
+						}
+						return false, nil, nil
+					})
+			}
 			peer := &inventoryTestSpeaker{}
 			recoveryConfig := evpn.ExportRecoveryConfig{StateDirectory: filepath.Join(t.TempDir(), "export"),
 				Domain: ownership.Domain{InstallationUID: opts.InstallationUID, NodeUID: w.NodeUID,
@@ -251,7 +362,7 @@ func TestInventoryTwoJournalRecoveryCuts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if cut == "final-before-add" || cut == "ready-mismatch" || cut == "deleted-endpoint" {
+			if cut == "final-before-add" || cut == "ready-mismatch" || cut == "deleted-endpoint" || apiCase {
 				if err := gate.fence.Finalize(binding); err != nil {
 					t.Fatal(err)
 				}
@@ -289,9 +400,71 @@ func TestInventoryTwoJournalRecoveryCuts(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = applier.Add(ctx, route)
-			if cut == "final-before-add" {
+			if cut == "final-before-add" || apiCase {
 				if err != nil || peer.adds != 1 {
 					t.Fatalf("committed recovery failed fresh Add: %v adds=%d", err, peer.adds)
+				}
+				if apiCase {
+					prior, err := gate.fence.Trust()
+					if err != nil {
+						t.Fatal(err)
+					}
+					evidence, err := recovery.InventoryEvidence()
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw, err := os.ReadFile(filepath.Join(recoveryConfig.StateDirectory, "journal.json"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					owned := peer.paths[0].PathUUID
+					apiDown = true
+					exporter := &evpn.EndpointExporter{Gate: peer, Continuity: peer, Source: peer, Applier: recovery, Recovery: recovery}
+					for _, observe := range []func() error{
+						func() error { return gate.CheckExporter(ctx, cfg) },
+						func() error { return gate.CheckImporter(ctx, remote) },
+						func() error { return gate.CoordinateRecovery(ctx, exporter, recovery) },
+						func() error { _, err := applier.Add(ctx, route); return err },
+					} {
+						err := observe()
+						if !inventoryObservationPreservesOwnership(err) {
+							t.Fatalf("API outage did not block the observation: %v", err)
+						}
+						if err := gate.RecordFailure(err, recovery); err != nil {
+							t.Fatal(err)
+						}
+					}
+					after, err := gate.fence.Trust()
+					if err != nil || workerinventory.TrustDigest(prior) != workerinventory.TrustDigest(after) {
+						t.Fatalf("API outage changed the durable trust grant: %+v -> %+v: %v", prior, after, err)
+					}
+					current, err := recovery.InventoryEvidence()
+					if err != nil || current != evidence || recovery.WithdrawalRequired() {
+						t.Fatalf("API outage altered the export receipt or authorized withdrawal: %+v %v", current, err)
+					}
+					afterRaw, err := os.ReadFile(filepath.Join(recoveryConfig.StateDirectory, "journal.json"))
+					if err != nil || string(raw) != string(afterRaw) {
+						t.Fatalf("API outage rewrote the durable export journal: %v", err)
+					}
+					apiDown = false
+					if err := gate.CoordinateRecovery(ctx, exporter, recovery); err != nil {
+						t.Fatal(err)
+					}
+					if peer.adds != 1 || len(peer.paths) != 1 || peer.paths[0].PathUUID != owned {
+						t.Fatal("API recovery replaced or re-advertised the retained route")
+					}
+					if err := gate.fence.Deny("publication-integrity", true); err != nil {
+						t.Fatal(err)
+					}
+					prior, _ = gate.fence.Trust()
+					apiDown = true
+					if err := gate.RecordFailure(gate.CheckExporter(ctx, cfg), recovery); err != nil {
+						t.Fatal(err)
+					}
+					after, err = gate.fence.Trust()
+					if err != nil || !after.Security || workerinventory.TrustDigest(prior) != workerinventory.TrustDigest(after) {
+						t.Fatal("API outage changed an existing administrative fence")
+					}
 				}
 				return
 			}

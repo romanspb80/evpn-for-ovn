@@ -99,7 +99,7 @@ test_image_cleanup
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("ownership review", result.stderr)
         self.assertIn("temporary", state["tags"])
-        self.assertEqual(calls, [])
+        self.assertEqual(calls, [["image", "inspect", "temporary"]])
 
     def test_last_reference_to_preexisting_image_is_preserved(self):
         result, state, calls = self.run_shell("""
@@ -110,6 +110,16 @@ test_image_cleanup
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("last reference", result.stderr)
         self.assertIn("temporary", state["tags"])
+        self.assertFalse(any(c[:2] == ["image", "rm"] for c in calls))
+
+    def test_prebuild_failure_with_absent_pending_tag_needs_no_deletion(self):
+        result, state, calls = self.run_shell("""
+test_image_require_new_tag temporary
+test_image_cleanup
+test_image_cleanup
+""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state["tags"], {REF: PIN})
         self.assertFalse(any(c[:2] == ["image", "rm"] for c in calls))
 
     def test_new_image_with_external_reference_preserves_external(self):
@@ -177,6 +187,17 @@ test_image_require_new_tag temporary
         self.assertIn("cannot establish", result.stderr)
         self.assertEqual(calls, [])
 
+    def test_created_tag_must_match_the_recorded_builder_identity(self):
+        result, state, calls = self.run_shell("""
+test_image_snapshot
+TEST_IMAGE_TAG_OWNER["$AGENT_IMAGE"]=pending
+test_image_record_created "$AGENT_IMAGE" sha256:foreign
+""")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("builder identity", result.stderr)
+        self.assertEqual(state["tags"], {REF: PIN})
+        self.assertFalse(any(c[:2] == ["image", "rm"] for c in calls))
+
     def test_new_build_and_cached_build_ownership_differ(self):
         for ids, expected in (([], "image"), ([PIN], "tag")):
             with self.subTest(ids=ids):
@@ -207,7 +228,7 @@ export EVIDENCE_DIR="$MOCK_ROOT/evidence"
 kind() { :; }
 go() { echo 'UNEXPECTED go build' >&2; return 99; }
 curl() { : > "$EVIDENCE_DIR/multus.tar.gz"; }
-sha256sum() { :; }
+sha256sum() { cat >/dev/null; }
 tar() { :; }
 """
         # OVN ID gate uses --format, so intercept only that exact read.

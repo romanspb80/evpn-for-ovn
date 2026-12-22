@@ -2,6 +2,7 @@
 """Manage a separate Vagrant instance without touching the historical VM."""
 
 import argparse
+import fnmatch
 import hashlib
 import ipaddress
 import json
@@ -13,11 +14,14 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/e2e"))
+import ovn_image
 TEMPLATE = ROOT / "deploy/containerlab/vagrant-secondary"
 VIRSH = ["virsh", "-c", "qemu:///system"]
 NAME = re.compile(r"evpn-vm-[0-9a-f]{12}\Z")
@@ -34,6 +38,11 @@ KERNEL_PACKAGES = (
     "linux-image-6.8.0-149-generic",
     "linux-modules-6.8.0-149-generic",
     "linux-modules-extra-6.8.0-149-generic",
+)
+DEFAULT_VAGRANT_HOME = Path.home() / ".local/share/evpn-vm-lab/vagrant-home"
+EVIDENCE_TMP_PATTERNS = (
+    "cni-sec-*-evidence", "evpn-vm-run-*", "evpn-operator-type2-e2e",
+    "evpn-operator-e2e", "framework-netlink-e2e-c4k-evidence", "cni-24b-*-evidence",
 )
 
 
@@ -77,10 +86,36 @@ def properties(xml, name, pool_path, network):
     return sorted(disks)
 
 
-def environment(config):
+def vagrant_home(config=None):
+    recorded = (config or {}).get("vagrantHome")
+    supplied = os.environ.get("VAGRANT_HOME")
+    selected = Path(recorded or supplied or DEFAULT_VAGRANT_HOME).expanduser().absolute()
+    if recorded and supplied and Path(supplied).expanduser().absolute() != selected:
+        raise LabError("VAGRANT_HOME differs from the lab ownership receipt")
+    return selected
+
+
+def verify_vagrant_home(home):
+    if home.is_symlink() or not home.is_dir():
+        raise LabError(f"VAGRANT_HOME must be an existing dedicated nonsymlink directory: {home}")
+    info = home.stat()
+    if info.st_uid != os.geteuid() or info.st_mode & 0o002:
+        raise LabError(f"VAGRANT_HOME must be user-owned and not world writable: {home}")
+    try:
+        with tempfile.TemporaryFile(dir=home):
+            pass
+    except OSError as error:
+        raise LabError(f"VAGRANT_HOME write preflight failed at {home}: {error}") from error
+
+
+def vagrant_environment(home):
     env = {key: value for key, value in os.environ.items()
            if key not in ("VAGRANT_CWD", "VAGRANT_DOTFILE_PATH", "VAGRANT_VAGRANTFILE")}
-    return {**env, "EVPN_VM_NAME": config["name"],
+    return {**env, "VAGRANT_HOME": str(home)}
+
+
+def environment(config):
+    return {**vagrant_environment(vagrant_home(config)), "EVPN_VM_NAME": config["name"],
             "EVPN_VM_POOL": config["pool"], "EVPN_VM_NETWORK": config["network"],
             "EVPN_VM_GATEWAY": config["gateway"], "EVPN_VM_NETWORK_ADDRESS": config["network_address"],
             "EVPN_VM_CPUS": str(config["cpus"]), "EVPN_VM_MEMORY_MB": str(config["memory"]),
@@ -138,7 +173,7 @@ def checked_domain(directory, config):
 
 def verify_base_box(vagrant_home=None):
     home = Path(vagrant_home or os.environ.get(
-        "VAGRANT_HOME", Path.home() / ".vagrant.d")).expanduser()
+        "VAGRANT_HOME", DEFAULT_VAGRANT_HOME)).expanduser()
     image = home / BOX_CACHE_PATH
     if image.is_symlink() or not image.is_file():
         raise LabError(f"verified Ubuntu base box cache is missing: {image}")
@@ -210,6 +245,56 @@ def guest_command(directory, config, remote, *, timeout=600):
         timeout=timeout, check=False)
 
 
+def guest_exit_status(output, token, vagrant_exit):
+    matches = re.findall(r"^EVPN_GUEST_EXIT_" + re.escape(token) + r"=([0-9]+)$",
+                         output, re.M)
+    remote_exit = int(matches[0]) if len(matches) == 1 else None
+    valid = remote_exit is not None and 0 <= remote_exit <= 255
+    return {
+        "vagrantExit": vagrant_exit,
+        "guestExit": remote_exit if valid else None,
+        "receiptCount": len(matches),
+        "status": ("PASS" if valid and vagrant_exit == remote_exit == 0 else
+                   "FAIL" if valid and vagrant_exit == remote_exit else
+                   "EXIT_DISAGREEMENT" if valid and vagrant_exit is not None else
+                   "INCOMPLETE"),
+    }
+
+
+def run_guest_with_exit_evidence(directory, config, remote, *, timeout=14400):
+    token = uuid.uuid4().hex
+    evidence = directory / "orchestration"
+    evidence.mkdir(mode=0o700, exist_ok=True)
+    if evidence.is_symlink() or evidence.stat().st_mode & 0o077:
+        raise LabError("orchestration evidence must be a private nonsymlink directory")
+    log_path = evidence / f"run-{token}.log"
+    receipt_path = evidence / f"run-{token}.json"
+    script = ("set +e\n(\n" + remote + "\n)\ncode=$?\n"
+              f"printf '\\nEVPN_GUEST_EXIT_{token}=%s\\n' \"$code\"\nexit \"$code\"\n")
+    timed_out = False
+    try:
+        result = guest_command(directory, config, "bash -c " + shlex.quote(script),
+                               timeout=timeout)
+        output, code = result.stdout, result.returncode
+    except subprocess.TimeoutExpired as error:
+        output = error.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode(errors="replace")
+        code = None
+        timed_out = True
+    receipt = {**guest_exit_status(output, token, code), "timedOut": timed_out,
+               "domainUUID": config["uuid"], "log": log_path.name}
+    for path, content in ((log_path, output), (receipt_path, json.dumps(receipt, indent=2) + "\n")):
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as stream:
+            stream.write(content)
+    print(output, end="")
+    print(f"Orchestration {receipt['status']}: {receipt_path}", flush=True)
+    if receipt["status"] == "PASS":
+        return 0
+    return code if code is not None and 1 <= code <= 255 else 1
+
+
 def wait_for_inventory_kernel(directory, config, evidence):
     log_path = evidence / "kernel-reconnect.log"
     remote = (
@@ -259,6 +344,19 @@ def verify_pinned_image(reference, expected_id, inspect_output):
     return image
 
 
+def verify_tagged_image(reference, expected_id, inspect_output):
+    try:
+        images = json.loads(inspect_output)
+    except (TypeError, json.JSONDecodeError) as error:
+        raise LabError("OVN image inspect was not valid JSON") from error
+    if (not isinstance(images, list) or len(images) != 1 or
+            not isinstance(images[0], dict) or images[0].get("Id") != expected_id or
+            not isinstance(images[0].get("RepoTags"), list) or
+            reference not in images[0]["RepoTags"]):
+        raise LabError("OVN image reference or ID mismatch")
+    return images[0]
+
+
 def peerpidfd_probe_result(output):
     results = []
     for line in output.splitlines():
@@ -275,11 +373,71 @@ def peerpidfd_probe_result(output):
 
 
 def evidence_collection_command():
+    selectors = " -o ".join("-name " + shlex.quote(pattern) for pattern in EVIDENCE_TMP_PATTERNS)
     pipeline = (
         "find /tmp -maxdepth 1 -type d "
-        "\\( -name 'cni-sec-*-evidence' -o -name 'evpn-vm-run-*' \\) "
+        "\\( " + selectors + " \\) "
         "-printf '%f\\0' | tar -C /tmp --null -T - -cf -")
-    return "sudo bash -ec " + shlex.quote(pipeline)
+    return "sudo bash -o pipefail -ec " + shlex.quote(pipeline)
+
+
+def verify_evidence_archive(path):
+    """Reject incomplete archives before retaining a collection as evidence."""
+    size = path.stat().st_size
+    if size < 1024 or size % 512:
+        raise LabError("incomplete evidence archive")
+    with path.open("rb") as stream:
+        stream.seek(-1024, os.SEEK_END)
+        if stream.read(1024) != bytes(1024):
+            raise LabError("evidence archive is missing its end marker")
+    found = False
+    try:
+        with tarfile.open(path, "r:") as archive:
+            for member in archive:
+                root = member.name.split("/", 1)[0]
+                if any(fnmatch.fnmatchcase(root, pattern) for pattern in EVIDENCE_TMP_PATTERNS):
+                    found = True
+                if member.isfile():
+                    content = archive.extractfile(member)
+                    if content is None:
+                        raise LabError(f"unreadable evidence archive member: {member.name}")
+                    with content:
+                        while content.read(1024 * 1024):
+                            pass
+    except tarfile.TarError as error:
+        raise LabError(f"invalid evidence archive: {error}") from error
+    if not found:
+        raise LabError("evidence archive contains no matching run directories")
+
+
+def operator_result_summary(value):
+    if not isinstance(value, dict) or value.get("suite") != "operator-managed-type2":
+        raise LabError("not an Operator Type-2 result")
+    if value.get("status") not in ("PASS", "FAIL", "BLOCKED"):
+        raise LabError("invalid Operator Type-2 overall status")
+    if value.get("profile", "full") not in ("full", "uc02", "uc06-agent-restart",
+                                             "uc06-speaker-restart"):
+        raise LabError("invalid Operator Type-2 profile")
+    cases = value.get("cases")
+    if not isinstance(cases, dict) or not cases:
+        raise LabError("Operator Type-2 result has no cases")
+    statuses = {}
+    for name, result in cases.items():
+        if (not isinstance(name, str) or not isinstance(result, dict) or
+                result.get("status") not in ("PASS", "FAIL", "BLOCKED", "SKIP", "NOT TESTED")):
+            raise LabError("invalid Operator Type-2 case status")
+        statuses[name] = result["status"]
+    for field in ("testExit", "cleanupExit"):
+        if type(value.get(field)) is not int:
+            raise LabError(f"invalid Operator Type-2 {field}")
+    return {
+        "suite": value["suite"],
+        "profile": value.get("profile", "full"),
+        "status": value.get("status"),
+        "testExit": value["testExit"],
+        "cleanupExit": value["cleanupExit"],
+        "cases": statuses,
+    }
 
 
 def ensure_inventory_kernel(directory, config):
@@ -344,6 +502,7 @@ def main():
     source.add_argument("--archive", required=True, type=Path)
     image = subs.add_parser("image")
     image.add_argument("--archive", required=True, type=Path)
+    image.add_argument("--ovn-receipt", type=Path)
     ctr = subs.add_parser("ctr")
     ctr.add_argument("--file", required=True, type=Path)
     ctr.add_argument("--sha256", required=True)
@@ -356,10 +515,15 @@ def main():
     run.add_argument("--gobgpd-sha256")
     collect = subs.add_parser("collect")
     collect.add_argument("--output", required=True, type=Path)
+    summary = subs.add_parser("summary")
+    summary.add_argument("--result", required=True,
+                         help="absolute guest path to an Operator Type-2 result.json")
     args = parser.parse_args()
     directory = args.directory.absolute()
 
     if args.action == "create":
+        home = vagrant_home()
+        verify_vagrant_home(home)
         if args.cpus < 4 or args.memory_mb < 12288 or args.disk_gb < 128:
             raise LabError("resource values are below the historical working configuration")
         if not re.fullmatch(r"[a-zA-Z0-9_.-]+", args.pool) or not re.fullmatch(r"[a-zA-Z0-9_.-]+", args.network):
@@ -368,10 +532,10 @@ def main():
             raise LabError("default pools and networks are not dedicated resources")
         if args.pool == "evpn-cni-e2e-709bc99" or args.network == "evpn-cni-e2e-nat":
             raise LabError("historical VM resources are not available to this lab")
-        boxes = command(["vagrant", "box", "list"])
+        boxes = command(["vagrant", "box", "list"], env=vagrant_environment(home))
         if not re.search(r"^generic/ubuntu2204\s+\(libvirt,\s*4\.3\.12(?:,|\))", boxes, re.M):
-            raise LabError("import the independently verified generic/ubuntu2204 4.3.12 libvirt box first")
-        verify_base_box()
+            raise LabError("import the pinned generic/ubuntu2204 4.3.12 libvirt box first")
+        verify_base_box(home)
         pool = ET.fromstring(virsh("pool-dumpxml", args.pool))
         pool_path = pool.findtext("target/path")
         if pool.get("type") != "dir" or not pool_path or not os.path.isabs(pool_path):
@@ -407,6 +571,7 @@ def main():
             raise LabError("generated domain name already exists")
         directory.mkdir(mode=0o700, parents=False, exist_ok=False)
         config = {"name": name, "pool": args.pool, "pool_path": pool_path,
+                  "vagrantHome": str(home),
                   "pool_uuid": virsh("pool-uuid", args.pool).strip(),
                   "network_uuid": virsh("net-uuid", args.network).strip(),
                   "gateway": ip.get("address"), "network_address": str(subnet),
@@ -434,10 +599,21 @@ def main():
         return
 
     config = read_config(directory)
+    verify_vagrant_home(vagrant_home(config))
     checked_domain(directory, config)
-    if args.action in ("source", "image", "ctr", "gobgpd", "run", "collect"):
+    if args.action in ("source", "image", "ctr", "gobgpd", "run", "collect", "summary"):
         ssh = ["vagrant", "ssh", config["name"], "-c"]
         env = environment(config)
+        if args.action == "summary":
+            result_path = args.result
+            if not re.fullmatch(
+                    r"/tmp/evpn-vm-run-[A-Za-z0-9_-]+/attempts/"
+                    r"attempt-[A-Za-z0-9_-]+/result\.json", result_path):
+                raise LabError("invalid Operator Type-2 guest result path")
+            output = command([*ssh, "cat -- " + shlex.quote(result_path), "--", "-T"],
+                             cwd=directory, env=env)
+            print(json.dumps(operator_result_summary(json.loads(output)), indent=2))
+            return
         if args.action == "source":
             source = source_archive_provenance(args.archive)
             source_json = json.dumps(source, sort_keys=True, separators=(",", ":"))
@@ -459,8 +635,30 @@ def main():
             (directory / "lab.json").write_text(json.dumps(config, indent=2) + "\n")
             return
         if args.action == "image":
+            image_receipt = None
+            if args.ovn_receipt:
+                if args.ovn_receipt.is_symlink() or not args.ovn_receipt.is_file():
+                    raise LabError("OVN image receipt must be a regular file")
+                image_receipt = json.loads(args.ovn_receipt.read_text())
+                source = config.get("source") or {}
+                reference, image_id = ovn_image.validate_receipt(image_receipt, source)
+                inspect = command(["docker", "image", "inspect", reference])
+                verify_tagged_image(reference, image_id, inspect)
             with args.archive.open("rb") as stream:
                 subprocess.run([*ssh, "docker load", "--", "-T"], cwd=directory, env=env, stdin=stream, check=True)
+            if image_receipt:
+                inspect = command([*ssh, f"docker image inspect {shlex.quote(reference)}"],
+                                  cwd=directory, env=env)
+                verify_tagged_image(reference, image_id, inspect)
+                receipt_json = json.dumps(image_receipt, sort_keys=True, separators=(",", ":"))
+                receipt_digest = hashlib.sha256((receipt_json + "\n").encode()).hexdigest()
+                remote = ("umask 077; test ! -e \"$HOME/evpn-ovn-image-provenance.json\"; "
+                          f"printf '%s\\n' {shlex.quote(receipt_json)} > "
+                          "\"$HOME/evpn-ovn-image-provenance.json\"")
+                command([*ssh, remote], cwd=directory, env=env, capture=False)
+                config["ovnImage"] = {"reference": reference, "imageID": image_id,
+                                      "receiptSHA256": receipt_digest}
+                (directory / "lab.json").write_text(json.dumps(config, indent=2) + "\n")
             command([*ssh, f"docker pull {shlex.quote(K8GOBGP_IMAGE)}"], cwd=directory,
                     env=env, capture=False)
             inspect = command([*ssh, f"docker image inspect {shlex.quote(K8GOBGP_IMAGE)}"],
@@ -506,9 +704,21 @@ def main():
             values = [config["uuid"], args.scenario, args.ctr_sha256 or "-",
                       args.gobgpd_sha256 or "-"]
             prefix = ""
+            selected = config.get("ovnImage")
+            if selected:
+                reference, image_id = ovn_image.selection({
+                    "EVPN_OVN_IMAGE": selected.get("reference"),
+                    "EVPN_OVN_IMAGE_ID": selected.get("imageID"),
+                })
+                digest = selected.get("receiptSHA256", "")
+                if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                    raise LabError("invalid OVN image receipt digest")
+                prefix = ("EVPN_OVN_IMAGE=" + shlex.quote(reference) + " "
+                          "EVPN_OVN_IMAGE_ID=" + shlex.quote(image_id) + " "
+                          "EVPN_OVN_RECEIPT_SHA256=" + shlex.quote(digest) + " ")
             if args.scenario == INVENTORY_SCENARIO:
                 source = config["source"]
-                prefix = (
+                prefix += (
                     "EVPN_SOURCE_COMMIT=" + shlex.quote(str(source["commit"]).lower()) + " "
                     "EVPN_SOURCE_ARCHIVE_SHA256=" + shlex.quote(str(source["archiveSHA256"]).lower()) + " "
                     "EVPN_SOURCE_ARCHIVE_FORMAT=" + shlex.quote(str(source["archiveFormat"])) + " "
@@ -517,8 +727,7 @@ def main():
                     ) + " "
                 )
             remote = prefix + "bash ~/evpn-for-ovn/tools/e2e/vm_lab_guest.sh " + " ".join(map(shlex.quote, values))
-            command([*ssh, remote], cwd=directory, env=env, capture=False)
-            return
+            raise SystemExit(run_guest_with_exit_evidence(directory, config, remote))
         # Evidence can contain credentials and packet payloads; create it privately and exclusively.
         fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         try:
@@ -526,6 +735,7 @@ def main():
                 remote = evidence_collection_command()
                 subprocess.run([*ssh, remote, "--", "-T"], cwd=directory, env=env,
                                stdout=stream, check=True)
+            verify_evidence_archive(args.output)
         except Exception:
             args.output.unlink(missing_ok=True)
             raise

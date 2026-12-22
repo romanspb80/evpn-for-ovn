@@ -24,10 +24,8 @@ LOGICAL_SWITCH="fw-${RUN_SUFFIX}"
 NAMESPACE="framework-e2e"
 AGENT_IMAGE="evpn4ovn/framework-netlink-agent:${KIND_CLUSTER}"
 APP_IMAGE="evpn4ovn/framework-netlink-app:${KIND_CLUSTER}"
-OVN_IMAGE="evpn4ovn/ovn-ovs:kind-26.09"
-OVN_ID="sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505"
-BASE_ID="sha256:f01f29f4d8b1fd4f377103015aa7b7dab6f8189416ce2a363f63d7e538c4e5a7"
-APP_BASE_ID="sha256:b5c41de41ae7df5b20351b3c44ec3ce65afeaa6b06a5d482fb2fd12e2460cc45"
+source "${ROOT}/tools/lib/ovn-image-selection.sh"
+select_ovn_image
 NODE_IMAGE="kindest/node:v1.32.3@sha256:b36e76b4ad37b88539ce5e07425f77b29f73a8eaaebf3f1a8bc9c764401d118c"
 FRAMEWORK_VNI=1000
 FRAMEWORK_BRIDGE_DEVICE="br-evpn${FRAMEWORK_VNI}"
@@ -355,9 +353,8 @@ if kind get clusters | grep -Fxq "${KIND_CLUSTER}" ||
   exit 1
 fi
 [[ "$(docker image inspect "${OVN_IMAGE}" --format '{{.Id}}')" == "${OVN_ID}" ]]
-[[ "$(docker image inspect evpn4ovn/node-agent-test:cni-24b-base --format '{{.Id}}')" == "${BASE_ID}" ]]
-[[ "$(docker image inspect evpn4ovn/app:kind --format '{{.Id}}')" == "${APP_BASE_ID}" ]]
 test_image_snapshot
+record_e2e_build_inputs
 test_image_require_new_tag "${AGENT_IMAGE}"
 test_image_require_new_tag "${APP_IMAGE}"
 
@@ -371,10 +368,8 @@ docker network ls --format '{{.ID}} {{.Name}} {{.Driver}}' | sort >"${EVIDENCE_D
   CGO_ENABLED=0 go test -c -o "${EVIDENCE_DIR}/build/nodeagent.test" ./pkg/nodeagent
   CGO_ENABLED=0 go build -o "${EVIDENCE_DIR}/build/ovsdb_mgmt" ./services/ovsdb_mgmt
 )
-docker build --quiet -t "${AGENT_IMAGE}" -f "${ROOT}/tools/e2e/framework/Dockerfile" "${EVIDENCE_DIR}/build"
-test_image_record_created "${AGENT_IMAGE}"
-docker build --quiet -t "${APP_IMAGE}" -f "${ROOT}/tools/e2e/framework/Dockerfile.app" "${EVIDENCE_DIR}/build"
-test_image_record_created "${APP_IMAGE}"
+build_e2e_image "${AGENT_IMAGE}" "${ROOT}/tools/e2e/framework/Dockerfile" "${EVIDENCE_DIR}/build"
+build_e2e_image "${APP_IMAGE}" "${ROOT}/tools/e2e/framework/Dockerfile.app" "${EVIDENCE_DIR}/build"
 docker image inspect "${AGENT_IMAGE}" --format '{{.Id}}' >"${EVIDENCE_DIR}/agent-image.txt"
 docker image inspect "${APP_IMAGE}" --format '{{.Id}}' >"${EVIDENCE_DIR}/app-image.txt"
 
@@ -391,7 +386,9 @@ rows=[line.split() for line in sys.argv[2].splitlines() if line.strip()]
 assert len(rows)==2 and {r[1] for r in rows}=={sys.argv[1]+"-worker",sys.argv[1]+"-control-plane"}
 assert all(r[2]==sys.argv[1] for r in rows),rows
 PY
-kind load docker-image --name "${KIND_CLUSTER}" "${OVN_IMAGE}" "${AGENT_IMAGE}" "${APP_IMAGE}"
+load_ovn_kind_image
+load_e2e_image "${AGENT_IMAGE}"
+load_e2e_image "${APP_IMAGE}"
 k wait --for=condition=Ready nodes --all --timeout=180s
 docker cp "${EVIDENCE_DIR}/build/nodeagent.test" "${WORKER}:/usr/local/bin/framework-nodeagent.test"
 docker exec "${WORKER}" mkdir -m 777 "${SHARED_DIR}"

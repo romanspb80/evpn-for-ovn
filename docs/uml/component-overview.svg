@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" width="877.92pt" height="516pt" viewBox="8 0.00 877.92 515.92">
+<svg xmlns="http://www.w3.org/2000/svg" width="877.92pt" height="516pt" viewBox="8 0.00 877.92 515.92"><rect width="100%" height="100%" fill="#ffffff"/>
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(12.96 502.96)">
 <title>Architecture</title>
 <polygon fill="white" stroke="transparent" points="-12.96,12.96 -12.96,-502.96 925.96,-502.96 925.96,12.96 -12.96,12.96" />
@@ -193,7 +193,7 @@
 <path fill="#fff5e6" stroke="#d8b47a" stroke-width="1.1" d="M510.5,-224C510.5,-224 377.5,-224 377.5,-224 371.5,-224 365.5,-218 365.5,-212 365.5,-212 365.5,-197 365.5,-197 365.5,-191 371.5,-185 377.5,-185 377.5,-185 510.5,-185 510.5,-185 516.5,-185 522.5,-191 522.5,-197 522.5,-197 522.5,-212 522.5,-212 522.5,-218 516.5,-224 510.5,-224" />
 <text text-anchor="start" x="391" y="-210.8" font-family="DejaVu Sans" font-weight="bold" font-size="9.00" fill="#17263c">OVSDB-Programmed</text>
 <text text-anchor="start" x="389.5" y="-202.6" font-family="DejaVu Sans" font-size="8.00" fill="#17263c">Maintenance / testing only</text>
-<text text-anchor="start" x="375.5" y="-194.6" font-family="DejaVu Sans" font-size="8.00" fill="#17263c">Outside v0.1.0 deployment scope</text>
+<text text-anchor="start" x="375.5" y="-194.6" font-family="DejaVu Sans" font-size="8.00" fill="#17263c">Outside deployment scope</text>
 </g>
 
 <g id="node9" class="node">

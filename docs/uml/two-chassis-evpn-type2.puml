@@ -1,0 +1,55 @@
+@startdot
+digraph TwoChassis {
+  graph [rankdir=TB, bgcolor="white", pad="0.18", nodesep="0.75", ranksep="0.55",
+         splines=polyline, compound=true, newrank=true, outputorder=edgesfirst,
+         fontname="DejaVu Sans", labelloc=b, fontsize=11, fontcolor="#475569",
+         label="Blue dashed: BGP EVPN control plane   |   Green solid: direct EVPN VXLAN workload forwarding\nGray solid: native OVN/OVS workload forwarding   |   Gray dotted/dashed: OVN state and orchestration"];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12,
+        color="#94A3B8", fontcolor="#17263C", fillcolor="white", margin="0.13,0.10"];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowsize=0.65, color="#94A3B8", fontcolor="#64748B"];
+  subgraph cluster_ovn {
+    label="OVN domain";
+    labelloc=t; fontsize=14; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+    style="rounded,filled"; color="#A9C6E5"; fillcolor="#F3F8FF"; margin=20;
+      db [label="OVN control plane\nNBDB · ovn-northd · SBDB\nLogical switches A / B", shape=box, fillcolor="#FFF7E7", color="#D99A22"];
+  subgraph cluster_a {
+    label="Chassis A · standalone namespace";
+      labelloc=t; fontsize=12; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+      style="rounded,filled"; color="#B9C9DA"; fillcolor="white"; margin=14;
+      speaker_a [label="GoBGP speaker A"];
+      agent_a [label="Node-Agent A"];
+      state_a [label="Linux integration state\nOwned FDB / neighbors"];
+      vtep_a [label="ovn-controller + OVS A\nVXLAN VTEP A"];
+      workload_a [label="Workload A\nLogical switch A"];
+  speaker_a -> agent_a [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="Type-2 RIB"];
+  agent_a -> state_a [style=dotted, color="#94A3B8", label="reconciles"];
+  state_a -> vtep_a [style=dotted, color="#94A3B8", dir=both, label="integration state"];
+  vtep_a -> workload_a [dir=both, color="#64748B", fontcolor="#475569", penwidth=1.5];
+    }
+  // The dotted edge terminates at the chassis boundary, not the speaker.
+  db -> speaker_a [style=dotted, color="#94A3B8", lhead=cluster_a];
+  subgraph cluster_b {
+    label="Chassis B · standalone namespace";
+      labelloc=t; fontsize=12; fontname="DejaVu Sans"; fontcolor="#1E3A5F";
+      style="rounded,filled"; color="#B9C9DA"; fillcolor="white"; margin=14;
+      speaker_b [label="GoBGP speaker B"];
+      agent_b [label="Node-Agent B"];
+      state_b [label="Linux integration state\nOwned FDB / neighbors"];
+      vtep_b [label="ovn-controller + OVS B\nVXLAN VTEP B"];
+      workload_b [label="Workload B\nLogical switch B"];
+  speaker_b -> agent_b [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="Type-2 RIB"];
+  agent_b -> state_b [style=dotted, color="#94A3B8", label="reconciles"];
+  state_b -> vtep_b [style=dotted, color="#94A3B8", dir=both, label="integration state"];
+  vtep_b -> workload_b [dir=both, color="#64748B", fontcolor="#475569", penwidth=1.5];
+    }
+  db -> speaker_b [style=dotted, color="#94A3B8", lhead=cluster_b];
+    {rank=same; speaker_a; speaker_b;}
+    {rank=same; agent_a; agent_b;}
+    {rank=same; state_a; state_b;}
+    {rank=same; vtep_a; vtep_b;}
+    {rank=same; workload_a; workload_b;}
+  speaker_a -> speaker_b [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="Direct BGP EVPN Type-2", constraint=false];
+  vtep_a -> vtep_b [dir=both, color="#15803D", fontcolor="#15803D", penwidth=2, label="Direct VXLAN", constraint=false];
+  }
+}
+@enddot

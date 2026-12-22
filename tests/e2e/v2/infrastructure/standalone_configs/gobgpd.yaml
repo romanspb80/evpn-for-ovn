@@ -1,0 +1,14 @@
+global:
+  config:
+    as: 64512
+    router-id: 198.18.10.2
+    port: 179
+    local-address-list:
+      - 198.18.10.2
+neighbors:
+  - config:
+      neighbor-address: 198.18.10.4
+      peer-as: 64512
+    afi-safis:
+      - config:
+          afi-safi-name: l2vpn-evpn

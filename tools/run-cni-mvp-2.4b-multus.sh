@@ -66,9 +66,8 @@ if [[ "${EVPN_FRR_INTEROP_TEST}" == 1 && -e "${EVIDENCE_DIR}" ]]; then
 fi
 KEEP_CLUSTER="${KEEP_CLUSTER:-0}"
 NODE_IMAGE="kindest/node:v1.32.3@sha256:b36e76b4ad37b88539ce5e07425f77b29f73a8eaaebf3f1a8bc9c764401d118c"
-OVN_ID="sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505"
-OVN_IMAGE="evpn4ovn/ovn-ovs:kind-26.09"
-BASE_ID="sha256:f01f29f4d8b1fd4f377103015aa7b7dab6f8189416ce2a363f63d7e538c4e5a7"
+source "${ROOT}/tools/lib/ovn-image-selection.sh"
+select_ovn_image
 source "${ROOT}/tools/lib/cni-agent-image-test.sh"
 source "${ROOT}/tools/lib/containerlab-e2e.sh"
 source "${ROOT}/tools/lib/e2e-artifact-cache.sh"
@@ -195,6 +194,7 @@ if [[ "${EVPN_AGENT_IMAGE_MODE}" == pinned ]]; then
   cat "${EVIDENCE_DIR}/agent-preflight.txt"
 else
   test_image_snapshot
+  record_e2e_build_inputs
   test_image_require_new_tag "${AGENT_IMAGE}"
 fi
 kind get clusters | sort | tee "${EVIDENCE_DIR}/clusters-before.txt"
@@ -208,9 +208,6 @@ fi
 CLUSTER_NODES_BEFORE="$(cluster_nodes)"
 [[ -z "${CLUSTER_NODES_BEFORE}" ]] || { echo "refusing pre-existing kind node containers" >&2; exit 1; }
 [[ "$(docker image inspect "${OVN_IMAGE}" --format '{{.Id}}')" == "${OVN_ID}" ]]
-if [[ "${EVPN_AGENT_IMAGE_MODE}" == build ]]; then
-  test_image_ensure_base
-fi
 if [[ ! -f "${EVIDENCE_DIR}/multus.tar.gz" ]]; then
   curl -fsSL --retry 2 "https://github.com/k8snetworkplumbingwg/multus-cni/releases/download/v4.3.1/multus-cni_4.3.1_linux_amd64.tar.gz" -o "${EVIDENCE_DIR}/multus.tar.gz"
 fi
@@ -226,11 +223,8 @@ if [[ "${EVPN_AGENT_IMAGE_MODE}" == build ]]; then
     CGO_ENABLED=0 go test -c -o "${EVIDENCE_DIR}/build/evpn.test" ./pkg/evpn
   fi
 )
-# A local image ID has no registry manifest digest. Verify it above, then
-# build from its task-owned local tag without trying to pull that ID.
 test_image_require_new_tag "${AGENT_IMAGE}"
-docker build --quiet -t "${AGENT_IMAGE}" -f "${ROOT}/deploy/kind/cni-multus-test/Dockerfile" "${EVIDENCE_DIR}/build"
-test_image_record_created "${AGENT_IMAGE}"
+build_e2e_image "${AGENT_IMAGE}" "${ROOT}/deploy/kind/cni-multus-test/Dockerfile" "${EVIDENCE_DIR}/build"
 fi
 docker image inspect "${AGENT_IMAGE}" --format '{{.Id}}' | tee "${EVIDENCE_DIR}/agent-image.txt"
 CLUSTER_CREATE_ATTEMPTED=1
@@ -256,7 +250,8 @@ printf '%s\n' "${CLUSTER_OWNED_NODES}" > "${EVIDENCE_DIR}/owned-kind-nodes.txt"
 WORKER="${KIND_CLUSTER}-worker"
 if [[ "${EVPN_FRR_INTEROP_TEST}" == 1 ]]; then interop_setup_underlay; fi
 k wait --for=condition=Ready nodes --all --timeout=180s
-kind load docker-image "${OVN_IMAGE}" "${AGENT_IMAGE}" --name "${KIND_CLUSTER}"
+load_ovn_kind_image
+load_e2e_image "${AGENT_IMAGE}"
 k create namespace cni-test
 if [[ "${EVPN_EXPORT_TEST:-0}" == 1 ]]; then
   source "${ROOT}/tools/lib/cni-evpn-export-test.sh"

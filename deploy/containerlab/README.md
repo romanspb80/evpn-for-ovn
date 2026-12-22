@@ -216,6 +216,17 @@ Docker ID, **not an invented per-lab Containerlab network label**. Teardown
 checks IDs, labels, kind membership and attached network members before invoking
 `containerlab destroy -t <exact-topology>`. Unknown members or replacements
 block deletion. There is no `--all`, wildcard deletion or Docker prune.
+If a failed deploy leaves only its empty management network after scoped
+Containerlab destruction, the coordinator revalidates ownership and removes
+that exact recorded Docker network ID. A replacement or foreign attachment
+still blocks cleanup.
+
+Remote2 uses the selected OVN repository reference in the Containerlab
+topology, because Containerlab treats a bare Docker config ID as an image name
+to pull. Its reserved expected config ID is independently checked against the
+actual created container before readiness; a mutable reference is not image
+provenance. `remote2-image-identity.json` retains the observation, including a
+failed or missing container.
 
 Failed deploys retain partial resource receipts and diagnostics. Runners always
 attempt scoped teardown, even if cluster creation did not complete. For an

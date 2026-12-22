@@ -107,6 +107,27 @@ class Domain2Tests(unittest.TestCase):
             self.assertIn(state["remote2"], topology["topology"]["nodes"])
             self.assertEqual(state["resources"]["remote2_network"], None)
 
+    def test_remote2_uses_a_supported_reference_and_attests_the_actual_config_id(self):
+        image = ("evpn4ovn/ovn-ovs:source-unit", "sha256:" + "a" * 64)
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(lab.ovn_image, "selection", return_value=image) as selection:
+            path = Path(directory)
+            state = lab.init(path, "geneve-full", "unit-cluster", "unit-net", "unit-frr")
+            selection.assert_called_once()
+            topology = json.loads((path / "lab.clab.yaml").read_text())
+            self.assertEqual(topology["topology"]["nodes"][state["remote2"]]["image"], image[0])
+            self.assertEqual(state["remote2_image"], {"reference": image[0], "id": image[1]})
+            for identity in (image[1], "sha256:" + "b" * 64, None):
+                actual = {"Id": "owned-container", "Image": identity} if identity else None
+                with self.subTest(identity=identity), patch.object(lab, "inspect", return_value=actual):
+                    if identity == image[1]:
+                        lab.verify_remote2_image(path, state)
+                    else:
+                        with self.assertRaisesRegex(lab.LabError, "runtime image differs"):
+                            lab.verify_remote2_image(path, state)
+                    observed = json.loads((path / "remote2-image-identity.json").read_text())
+                    self.assertEqual(observed, {"expected": state["remote2_image"], "container": actual})
+
     def test_remote2_network_receipt_and_foreign_attachment(self):
         with tempfile.TemporaryDirectory() as directory:
             state = lab.init(Path(directory), "geneve-full", "unit-cluster", "unit-net", "unit-frr")
@@ -116,10 +137,24 @@ class Domain2Tests(unittest.TestCase):
                        "Internal": True, "Containers": {}}
             def inspect(kind, name):
                 return network if name == state["remote2_network"] else None
-            with patch.object(lab, "inspect", side_effect=inspect):
-                with self.assertRaises(lab.LabError):
+            # Model the Kind membership query as well as inspect. The old
+            # test contacted the real Docker daemon and could fail before
+            # reaching the Remote2 assertion it was intended to exercise.
+            expected_query = ["docker", "ps", "-aq", "--no-trunc", "--filter",
+                              "label=io.x-k8s.kind.cluster=unit-cluster"]
+            with patch.object(lab, "inspect", side_effect=inspect), \
+                    patch.object(lab, "command", return_value=Mock(stdout="")) as command:
+                with self.assertRaisesRegex(lab.LabError, "Remote2 underlay receipt/membership changed"):
                     lab.verify_owned(state)
                 network["Id"] = "original"
+                self.assertEqual(lab.verify_owned(state)["remote2_network"], "original")
                 network["Containers"] = {"foreign": {}}
-                with self.assertRaises(lab.LabError):
+                with self.assertRaisesRegex(lab.LabError, "Remote2 underlay receipt/membership changed"):
                     lab.verify_owned(state)
+                network["Containers"] = {}
+                command.return_value.stdout = "foreign-kind-id\n"
+                with self.assertRaisesRegex(lab.LabError, "kind cluster has unexpected members"):
+                    lab.verify_owned(state)
+                self.assertEqual(command.call_count, 4)
+                self.assertTrue(all(call.args == (expected_query,) and not call.kwargs
+                                    for call in command.call_args_list))

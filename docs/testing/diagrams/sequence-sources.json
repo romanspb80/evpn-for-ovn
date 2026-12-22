@@ -1,0 +1,830 @@
+{
+  "standalone-single-vtep": {
+    "title": "Standalone Single-VTEP",
+    "lanes": [
+      "Owner",
+      "Standalone runner",
+      "OVN chassis",
+      "EVPN peers / traffic",
+      "Evidence"
+    ],
+    "rows": [
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Launch authorized setup",
+        "event": "V2.PHASE.START/END · phase=setup"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Check independent execution boundary",
+        "event": "V2.SETUP.CHECKPOINT · stage=execution-boundary-verification"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Verify inputs before topology changes",
+        "event": "V2.SETUP.CHECKPOINT · stage=artifact-input-validation"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Reserve one authorized attempt",
+        "event": "V2.SETUP.CHECKPOINT · stage=attempt-budget-reservation"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Start owned topology deployment",
+        "event": "V2.SETUP.CHECKPOINT · stage=containerlab-deploy"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Run read-only baseline; observe control plane",
+        "event": "V2.PHASE.START/END · phase=baseline"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe baseline EVPN sessions and routes",
+        "event": "V2.STEP.START/END · CONTROL.BASELINE"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Persist baseline suite and profile results",
+        "event": "V2.EVIDENCE.WRITTEN · phase=baseline"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Launch authorized functional execution",
+        "event": "V2.PHASE.START/END · phase=execute"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe baseline EVPN sessions and routes",
+        "event": "V2.STEP.START/END · CONTROL.BASELINE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Prime workload learning",
+        "event": "V2.STEP.START/END · FORWARD.LEARN"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe active GoBGP/FRR EVPN routes and import",
+        "event": "V2.STEP.START/END · CONTROL.ACTIVE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Recheck active control plane in forwarding case",
+        "event": "V2.STEP.START/END · CONTROL.ACTIVE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe owned tunnel, FDB and neighbor state",
+        "event": "V2.STEP.START/END · FORWARD.OWNED"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Capture and attribute workload forwarding",
+        "event": "V2.STEP.START/END · FORWARD.PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Remove selected endpoint",
+        "event": "V2.STEP.START/END · ENDPOINT.REMOVE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe withdrawn EVPN routes",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_RIB"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe owned state after withdrawal",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_STATE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe survivor forwarding",
+        "event": "V2.STEP.START/END · ENDPOINT.SURVIVOR"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe unrelated witnesses during withdrawal",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_WITNESSES"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Recreate selected endpoint",
+        "event": "V2.STEP.START/END · ENDPOINT.RECREATE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe restored EVPN routes",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_RIB"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe restored forwarding",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe restored owned state",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_STATE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe unrelated witnesses after restore",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_WITNESSES"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Persist suite and profile results",
+        "event": "V2.EVIDENCE.WRITTEN"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Begin ownership-aware cleanup subprocess",
+        "event": "V2.CLEANUP.START"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Run existing independent acceptance",
+        "event": "V2.ACCEPTANCE.START/END"
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "action": "Cleanup subprocess exits",
+        "event": "V2.CLEANUP.END"
+      }
+    ]
+  },
+  "standalone-multi-vtep": {
+    "title": "Standalone Multi-VTEP",
+    "lanes": [
+      "Owner",
+      "Standalone runner",
+      "Two OVN chassis",
+      "EVPN peers / traffic",
+      "Evidence"
+    ],
+    "rows": [
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Launch authorized setup",
+        "event": "V2.PHASE.START/END · phase=setup"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Check independent execution boundary",
+        "event": "V2.SETUP.CHECKPOINT · stage=execution-boundary-verification"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Verify inputs before topology changes",
+        "event": "V2.SETUP.CHECKPOINT · stage=artifact-input-validation"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Reserve one authorized attempt",
+        "event": "V2.SETUP.CHECKPOINT · stage=attempt-budget-reservation"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Start owned topology deployment",
+        "event": "V2.SETUP.CHECKPOINT · stage=containerlab-deploy"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Run read-only baseline; observe control plane",
+        "event": "V2.PHASE.START/END · phase=baseline"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe baseline EVPN sessions and routes",
+        "event": "V2.STEP.START/END · CONTROL.BASELINE"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Persist baseline suite and profile results",
+        "event": "V2.EVIDENCE.WRITTEN · phase=baseline"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Launch authorized functional execution",
+        "event": "V2.PHASE.START/END · phase=execute"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe baseline EVPN sessions and routes",
+        "event": "V2.STEP.START/END · CONTROL.BASELINE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Prime workload learning",
+        "event": "V2.STEP.START/END · FORWARD.LEARN"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe active GoBGP/FRR EVPN routes and import",
+        "event": "V2.STEP.START/END · CONTROL.ACTIVE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Recheck active control plane in forwarding case",
+        "event": "V2.STEP.START/END · CONTROL.ACTIVE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe owned tunnel, FDB and neighbor state",
+        "event": "V2.STEP.START/END · FORWARD.OWNED"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Capture and attribute workload forwarding",
+        "event": "V2.STEP.START/END · FORWARD.PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Remove selected endpoint",
+        "event": "V2.STEP.START/END · ENDPOINT.REMOVE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe withdrawn EVPN routes",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_RIB"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe owned state after withdrawal",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_STATE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe survivor forwarding",
+        "event": "V2.STEP.START/END · ENDPOINT.SURVIVOR"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe unrelated witnesses (including sibling where applicable)",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_WITNESSES"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Recreate selected endpoint",
+        "event": "V2.STEP.START/END · ENDPOINT.RECREATE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe restored EVPN routes",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_RIB"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe restored forwarding",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe restored owned state",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_STATE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe restored unrelated and sibling witnesses",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_WITNESSES"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Restart selected Node-Agent",
+        "event": "V2.STEP.START/END · RECOVERY.RESTART"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Wait for replacement Node-Agent process",
+        "event": "V2.STEP.START/END · RECOVERY.PROCESS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe replacement runtime attestation",
+        "event": "V2.STEP.START/END · RECOVERY.ATTEST"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe speaker continuity",
+        "event": "V2.STEP.START/END · RECOVERY.SPEAKER"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe import state after restart",
+        "event": "V2.STEP.START/END · RECOVERY.IMPORT"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe recovered EVPN routes",
+        "event": "V2.STEP.START/END · RECOVERY.RIB"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe recovered forwarding",
+        "event": "V2.STEP.START/END · RECOVERY.PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe sibling witnesses after restart",
+        "event": "V2.STEP.START/END · RECOVERY.SIBLING"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Persist suite and profile results",
+        "event": "V2.EVIDENCE.WRITTEN"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Begin ownership-aware cleanup subprocess",
+        "event": "V2.CLEANUP.START"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Run existing independent acceptance",
+        "event": "V2.ACCEPTANCE.START/END"
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "action": "Cleanup subprocess exits",
+        "event": "V2.CLEANUP.END"
+      }
+    ]
+  },
+  "kubernetes-multi-vtep": {
+    "title": "Kubernetes Multi-VTEP",
+    "lanes": [
+      "Owner host",
+      "Guarded guest runner",
+      "Kind / Operator / OVN",
+      "Speakers / traffic",
+      "Evidence"
+    ],
+    "rows": [
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Transfer pinned source and inputs",
+        "event": "V2.TRANSFER.START/END"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Prepare and verify guest",
+        "event": "V2.PREFLIGHT.START/END · phase=guest-preparation"
+      },
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Invoke one guarded guest run",
+        "event": "V2.RUN.START/END · phase=guest-run"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Check guarded guest runtime",
+        "event": "V2.PREFLIGHT.START/END · phase=initial"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Verify immutable inputs",
+        "event": "V2.STAGE.START/END · stage=verify-inputs"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Prepare current-source OVN image",
+        "event": "V2.STAGE.START/END · stage=build-ovn-image"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Run Go helper tests",
+        "event": "V2.STAGE.START/END · stage=go-helper-tests"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Build current-source helper",
+        "event": "V2.STAGE.START/END · stage=build-sbdb-probe"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Reserve one attempt in the D39 ledger",
+        "event": "V2.STEP.START/END · K8S.RESERVATION"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Initialize the owned topology",
+        "event": "V2.STAGE.START/END · stage=initialize-topology"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Build Agent and Operator image",
+        "event": "V2.STAGE.START/END · stage=build-agent-operator"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Provision Kind, Multus and secondary OVN",
+        "event": "V2.STAGE.START/END · stage=provision-kind-multus-ovn"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Complete guarded Kubernetes setup",
+        "event": "V2.STAGE.START/END · stage=guarded-setup"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe external Type-2 import per worker",
+        "event": "V2.STAGE.START/END · stage=external-type2-import"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Verify primary CNI before workloads",
+        "event": "V2.STAGE.START/END · stage=primary-before"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Enter unified V2 executable cases",
+        "event": "V2.STAGE.START/END · stage=execute-cases"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe initial Operator reconciliation",
+        "event": "V2.STEP.START/END · K8S.OPERATOR"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Create initial secondary-CNI workloads",
+        "event": "V2.STEP.START/END · K8S.WORKLOADS"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe initial native export state",
+        "event": "V2.STEP.START/END · K8S.EXPORT"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe baseline EVPN sessions and routes",
+        "event": "V2.STEP.START/END · CONTROL.BASELINE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Prime workload learning",
+        "event": "V2.STEP.START/END · FORWARD.LEARN"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe active GoBGP/FRR EVPN routes and import",
+        "event": "V2.STEP.START/END · CONTROL.ACTIVE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe owned tunnel, FDB and neighbor state",
+        "event": "V2.STEP.START/END · FORWARD.OWNED"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Capture and attribute workload forwarding",
+        "event": "V2.STEP.START/END · FORWARD.PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Delete selected secondary-CNI workload",
+        "event": "V2.STEP.START/END · ENDPOINT.REMOVE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe withdrawn EVPN routes",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_RIB"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe owned state after withdrawal",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_STATE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe survivor forwarding",
+        "event": "V2.STEP.START/END · ENDPOINT.SURVIVOR"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe unrelated witnesses (including sibling where applicable)",
+        "event": "V2.STEP.START/END · ENDPOINT.WITHDRAW_WITNESSES"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Recreate selected secondary-CNI workload",
+        "event": "V2.STEP.START/END · ENDPOINT.RECREATE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe restored EVPN routes",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_RIB"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe restored forwarding",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe restored owned state",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_STATE"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe restored unrelated and sibling witnesses",
+        "event": "V2.STEP.START/END · ENDPOINT.RESTORE_WITNESSES"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Restart selected Node-Agent",
+        "event": "V2.STEP.START/END · RECOVERY.RESTART"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Wait for replacement Node-Agent process",
+        "event": "V2.STEP.START/END · RECOVERY.PROCESS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe replacement runtime attestation",
+        "event": "V2.STEP.START/END · RECOVERY.ATTEST"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe speaker continuity",
+        "event": "V2.STEP.START/END · RECOVERY.SPEAKER"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe import state after restart",
+        "event": "V2.STEP.START/END · RECOVERY.IMPORT"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe recovered EVPN routes",
+        "event": "V2.STEP.START/END · RECOVERY.RIB"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Observe recovered forwarding",
+        "event": "V2.STEP.START/END · RECOVERY.PACKETS"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Observe sibling witnesses after restart",
+        "event": "V2.STEP.START/END · RECOVERY.SIBLING"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Validate previously observed Operator evidence",
+        "event": "V2.CASE.START/END · caseId=case-k8s-operator"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Read CNI lifecycle observations",
+        "event": "V2.STEP.START/END · K8S.CNI_EVIDENCE"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Persist suite and profile results",
+        "event": "V2.EVIDENCE.WRITTEN"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Verify primary CNI after cases",
+        "event": "V2.STAGE.START/END · stage=primary-after"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Write and hash pre-cleanup anchor",
+        "event": "V2.EVIDENCE.SEALED · stage=anchor"
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Execute owned cleanup",
+        "event": "V2.CLEANUP.START/END"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Write and hash cleanup seal",
+        "event": "V2.EVIDENCE.SEALED · stage=cleanup-seal"
+      },
+      {
+        "from": 1,
+        "to": 4,
+        "action": "Independently replay post-cleanup evidence",
+        "event": "V2.ACCEPTANCE.START/END"
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "action": "Export original evidence and local archive hash",
+        "event": "V2.EXPORT.START/END"
+      },
+      {
+        "from": 0,
+        "to": 4,
+        "action": "Independent host replay",
+        "event": "V2.REPLAY.START/END"
+      }
+    ]
+  },
+  "case-engine": {
+    "title": "Common contract engine — decision flow",
+    "lanes": [
+      "Workflow",
+      "SuiteRunner",
+      "Catalog",
+      "Case handlers",
+      "Adapters / evidence"
+    ],
+    "rows": [
+      {
+        "from": 0,
+        "to": 1,
+        "action": "Supply profile, source and artifact identity, callbacks",
+        "event": ""
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "action": "Resolve applicable contracts and dependencies",
+        "event": ""
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "For each resolved contract: check phase, capabilities and prerequisites",
+        "event": ""
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "If cached: reuse original observations and status",
+        "event": "V2.CASE.REUSE"
+      },
+      {
+        "from": 1,
+        "to": 3,
+        "action": "Otherwise if eligible: invoke the case once",
+        "event": "V2.CASE.START"
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "action": "Observe or mutate only authorized resources",
+        "event": "V2.STEP.START/END (where instrumented)"
+      },
+      {
+        "from": 4,
+        "to": 3,
+        "action": "Return raw observations and receipts",
+        "event": ""
+      },
+      {
+        "from": 3,
+        "to": 1,
+        "action": "Retain actual case outcome",
+        "event": "V2.CASE.END"
+      },
+      {
+        "from": 1,
+        "to": 1,
+        "action": "Otherwise: record blocked or deferred outcome",
+        "event": "V2.CASE.NOT_RUN"
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "action": "Return resolved suite envelope",
+        "event": ""
+      },
+      {
+        "from": 0,
+        "to": 4,
+        "action": "Persist observations and bind artifact hashes",
+        "event": "V2.EVIDENCE.WRITTEN"
+      },
+      {
+        "from": 0,
+        "to": 4,
+        "action": "Independent cleanup and replay remain separate",
+        "event": ""
+      }
+    ]
+  }
+}

@@ -15,6 +15,22 @@ import (
 	"github.com/romanspb80/evpn-for-ovn/pkg/ownership"
 )
 
+func TestInventoryStartupAPIOutageCannotAuthorizeWithdrawal(t *testing.T) {
+	for _, failure := range []error{
+		&inventoryFailure{Cause: "inventory-api-unavailable", Err: context.DeadlineExceeded},
+		&inventoryFailure{Cause: "observation-canceled", Err: context.Canceled},
+	} {
+		result, err := WithdrawInventoryExports(context.Background(),
+			RuntimeOptions{Mode: RuntimeModeRealOVNOVS, NetworkBackend: "linux-veth"},
+			ExportRuntimeOptions{RequireLocalChassis: true,
+				InventoryGate: func(context.Context, evpn.ExporterConfig) error { return failure }}, failure)
+		if !errors.Is(err, failure) || !strings.Contains(err.Error(), "ownership retained") ||
+			!result.OwnershipUnverified || result.RecoveryState != "RECOVERY_BLOCKED" {
+			t.Fatalf("unavailable observation entered startup withdrawal: %+v %v", result, err)
+		}
+	}
+}
+
 func TestInventoryStartupWithdrawalCannotAdd(t *testing.T) {
 	peer := &inventoryTestSpeaker{}
 	applier := withdrawalOnlyApplier{peer}

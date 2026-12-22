@@ -1580,11 +1580,7 @@ func main() {
 	// =========================
 	// 1️⃣ NBDB Model (OVN Northbound)
 	// =========================
-	nbDBModel, err := model.NewClientDBModel("OVN_Northbound",
-		map[string]model.Model{
-			"Logical_Switch":      &nbdb.LogicalSwitch{},
-			"Logical_Switch_Port": &nbdb.LogicalSwitchPort{},
-		})
+	nbDBModel, err := nbdb.RuntimeDatabaseModel()
 	if err != nil {
 		log.Fatalf("Failed to create db model: %v", err)
 	}

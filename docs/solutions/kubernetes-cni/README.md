@@ -12,7 +12,7 @@ is not a production installation recipe.
   endpoint identity over a node-local Unix socket.
 - **OVN/OVS** owns network state and forwards workload packets.
 - **GoBGP**, when explicitly configured, handles BGP/EVPN Type-2 control-plane
-  state. EVPN is optional for connectivity inside a shared OVN Geneve domain.
+  state. EVPN is optional for connectivity inside an OVN domain using native Geneve.
 
 In real OVN/OVS plus Linux-veth mode, the connected CNI Unix peer must be
 root:root and pass `SO_PEERCRED`/`SO_PEERPIDFD` validation even when optional
@@ -39,5 +39,5 @@ production privileges, upgrades and rollback are not defined.
 ## Testing methodology
 
 The [testing guide](../../../TESTING_GUIDE.md) describes CNI, external
-EVPN and restart scenarios and their limitations. Shared-OVN Geneve evidence
+EVPN and restart scenarios and their limitations. Native OVN Geneve evidence
 is not EVPN/VXLAN evidence; BGP route state is not packet-forwarding evidence.

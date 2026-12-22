@@ -164,7 +164,7 @@ func (c ovsAttachmentChecker) CheckAttachment(ctx context.Context, spec endpoint
 }
 
 func newOVNNBClient(ctx context.Context, endpointAddress string) (client.Client, error) {
-	nbModel, err := nbdb.FullDatabaseModel()
+	nbModel, err := nbdb.RuntimeDatabaseModel()
 	if err != nil {
 		return nil, err
 	}

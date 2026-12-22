@@ -3,6 +3,9 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import tarfile
+import io
+import shlex
 import unittest
 from unittest.mock import patch
 import os
@@ -21,6 +24,96 @@ XML = f"""<domain><name>{NAME}</name><devices>
 
 
 class DomainSafetyTests(unittest.TestCase):
+    def test_vagrant_home_is_dedicated_and_persisted_without_silent_redirection(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(lab.vagrant_home(), lab.DEFAULT_VAGRANT_HOME)
+        with patch.dict(os.environ, {"VAGRANT_HOME": "/supplied"}):
+            self.assertEqual(lab.vagrant_home(), Path("/supplied"))
+            with self.assertRaisesRegex(lab.LabError, "differs"):
+                lab.vagrant_home({"vagrantHome": "/recorded"})
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(lab.vagrant_home({"vagrantHome": "/recorded"}), Path("/recorded"))
+
+    def test_vagrant_home_preflight_rejects_missing_symlink_unsafe_mode_and_write_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            lab.verify_vagrant_home(home)
+            with self.assertRaisesRegex(lab.LabError, "existing dedicated"):
+                lab.verify_vagrant_home(home / "missing")
+            link = home / "link"
+            link.symlink_to(home, target_is_directory=True)
+            with self.assertRaisesRegex(lab.LabError, "nonsymlink"):
+                lab.verify_vagrant_home(link)
+            with patch.object(lab.os, "geteuid", return_value=-1):
+                with self.assertRaisesRegex(lab.LabError, "user-owned"):
+                    lab.verify_vagrant_home(home)
+            home.chmod(0o777)
+            with self.assertRaisesRegex(lab.LabError, "world writable"):
+                lab.verify_vagrant_home(home)
+            home.chmod(0o700)
+            with patch.object(lab.tempfile, "TemporaryFile", side_effect=PermissionError("blocked")):
+                with self.assertRaisesRegex(lab.LabError, "write preflight"):
+                    lab.verify_vagrant_home(home)
+
+    def test_guest_exit_requires_one_receipt_and_matching_vagrant_status(self):
+        token = "unique"
+        for output, outer, status, inner in (
+                ("EVPN_GUEST_EXIT_unique=0\n", 0, "PASS", 0),
+                ("EVPN_GUEST_EXIT_unique=7\n", 7, "FAIL", 7),
+                ("EVPN_GUEST_EXIT_unique=0\n", 1, "EXIT_DISAGREEMENT", 0),
+                ("EVPN_GUEST_EXIT_unique=7\n", 0, "EXIT_DISAGREEMENT", 7),
+                ("PASS\n", 0, "INCOMPLETE", None),
+                ("EVPN_GUEST_EXIT_unique=0\nEVPN_GUEST_EXIT_unique=0\n", 0, "INCOMPLETE", None),
+                ("EVPN_GUEST_EXIT_unique=256\n", 0, "INCOMPLETE", None),
+                ("EVPN_GUEST_EXIT_another=0\n", 0, "INCOMPLETE", None)):
+            with self.subTest(output=output, outer=outer):
+                result = lab.guest_exit_status(output, token, outer)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["guestExit"], inner)
+
+    def test_guest_exit_wrapper_preserves_shell_status_and_private_evidence(self):
+        config = {"uuid": "domain"}
+        def execute(directory, config, remote, **kwargs):
+            return lab.subprocess.run(shlex.split(remote), text=True, capture_output=True)
+        with tempfile.TemporaryDirectory() as temp, patch.object(lab, "guest_command", execute):
+            directory = Path(temp)
+            for command, expected in (("printf 'done\\n'; exit 0", 0),
+                                      ("printf 'PASS\\n'; exit 7", 7)):
+                self.assertEqual(lab.run_guest_with_exit_evidence(directory, config, command), expected)
+            receipts = list((directory / "orchestration").glob("*.json"))
+            self.assertEqual(len(receipts), 2)
+            self.assertEqual({json.loads(p.read_text())["status"] for p in receipts}, {"PASS", "FAIL"})
+            for path in (directory / "orchestration").iterdir():
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_guest_exit_timeout_and_outer_mismatch_never_become_success(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(lab.uuid, "uuid4") as identifier:
+            identifier.return_value.hex = "token"
+            with patch.object(lab, "guest_command", return_value=lab.subprocess.CompletedProcess(
+                    [], 1, "EVPN_GUEST_EXIT_token=0\n")):
+                self.assertEqual(lab.run_guest_with_exit_evidence(Path(temp), {"uuid": "domain"}, "true"), 1)
+            receipt = json.loads((Path(temp) / "orchestration/run-token.json").read_text())
+            self.assertEqual(receipt["status"], "EXIT_DISAGREEMENT")
+        with tempfile.TemporaryDirectory() as temp, patch.object(
+                lab, "guest_command", side_effect=lab.subprocess.TimeoutExpired("ssh", 1, output=b"partial")):
+            self.assertEqual(lab.run_guest_with_exit_evidence(Path(temp), {"uuid": "domain"}, "true"), 1)
+            receipt = json.loads(next((Path(temp) / "orchestration").glob("*.json")).read_text())
+            self.assertEqual(receipt["status"], "INCOMPLETE")
+            self.assertTrue(receipt["timedOut"])
+
+    def test_tagged_ovn_image_requires_exact_tag_and_id(self):
+        reference = "example/ovn:test"
+        image_id = "sha256:" + "a" * 64
+        image = {"Id": image_id, "RepoTags": [reference]}
+        self.assertEqual(lab.verify_tagged_image(reference, image_id, json.dumps([image])), image)
+        for changed in (
+            {"Id": "sha256:" + "b" * 64, "RepoTags": [reference]},
+            {"Id": image_id, "RepoTags": ["example/ovn:other"]},
+            {"Id": image_id, "RepoTags": reference},
+        ):
+            with self.subTest(changed=changed), self.assertRaises(lab.LabError):
+                lab.verify_tagged_image(reference, image_id, json.dumps([changed]))
+
     def test_source_archive_matches_a_reproducible_clean_commit_archive(self):
         with tempfile.TemporaryDirectory() as temp:
             repository = Path(temp) / "repository"
@@ -192,9 +285,62 @@ class DomainSafetyTests(unittest.TestCase):
 
     def test_evidence_collection_reads_root_owned_guest_artifacts(self):
         command = lab.evidence_collection_command()
-        self.assertTrue(command.startswith("sudo bash -ec "))
+        self.assertTrue(command.startswith("sudo bash -o pipefail -ec "))
         self.assertIn("cni-sec-*-evidence", command)
+        self.assertIn("evpn-operator-type2-e2e", command)
+        self.assertIn("framework-netlink-e2e-c4k-evidence", command)
         self.assertIn("tar -C /tmp --null -T - -cf -", command)
+
+    def test_evidence_collection_fails_if_find_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            fake = Path(temp) / "find"
+            fake.write_text("#!/bin/sh\nexit 1\n")
+            fake.chmod(0o700)
+            env = dict(os.environ, PATH=temp + os.pathsep + os.environ["PATH"])
+            command = shlex.split(lab.evidence_collection_command())[1:]
+            result = lab.subprocess.run(command, env=env, stdout=lab.subprocess.DEVNULL,
+                                        stderr=lab.subprocess.PIPE)
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_evidence_archive_checks_members_and_end_marker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "evidence.tar"
+            with tarfile.open(path, "w") as archive:
+                data = b"private evidence"
+                item = tarfile.TarInfo("evpn-vm-run-example/result.json")
+                item.size = len(data)
+                archive.addfile(item, io.BytesIO(data))
+            lab.verify_evidence_archive(path)
+            original = path.read_bytes()
+            path.write_bytes(original[:513])
+            with self.assertRaisesRegex(lab.LabError, "incomplete"):
+                lab.verify_evidence_archive(path)
+            path.write_bytes(original[:-512] + b"x" * 512)
+            with self.assertRaisesRegex(lab.LabError, "end marker"):
+                lab.verify_evidence_archive(path)
+
+    def test_evidence_archive_rejects_empty_collection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "empty.tar"
+            with tarfile.open(path, "w"):
+                pass
+            with self.assertRaisesRegex(lab.LabError, "no matching run"):
+                lab.verify_evidence_archive(path)
+
+    def test_operator_result_summary_preserves_skips_and_cleanup_failure(self):
+        value = {"suite": "operator-managed-type2", "profile": "uc02", "status": "FAIL",
+                 "testExit": 0, "cleanupExit": 1,
+                 "cases": {"setup": {"status": "PASS", "detail": "private"},
+                           "cleanup": {"status": "FAIL"},
+                           "route": {"status": "NOT TESTED"}}}
+        summary = lab.operator_result_summary(value)
+        self.assertEqual(summary["cleanupExit"], 1)
+        self.assertEqual(summary["cases"],
+                         {"setup": "PASS", "cleanup": "FAIL", "route": "NOT TESTED"})
+        self.assertNotIn("private", json.dumps(summary))
+        value["cases"]["route"]["status"] = "UNKNOWN"
+        with self.assertRaisesRegex(lab.LabError, "invalid.*case"):
+            lab.operator_result_summary(value)
 
     def test_base_box_cache_is_checked_against_the_verified_disk_fingerprint(self):
         with tempfile.TemporaryDirectory() as temp:

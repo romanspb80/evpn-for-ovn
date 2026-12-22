@@ -4,6 +4,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -105,6 +106,71 @@ class WorkloadFailureEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(isolated.IsolationError, "command failed"):
                 fixture.worker("worker", "false")
             self.assertTrue(command.call_args.kwargs["check"])
+
+
+class EndpointDispatchTests(unittest.TestCase):
+    def test_base_dispatch_checks_then_calls_subclass_hook_before_deletion(self):
+        events = []
+
+        class Fixture(isolated.IsolatedSecondaryCNI):
+            def endpoints_before_delete(self, pods):
+                events.append(("hook", pods))
+                if self.fail_hook:
+                    raise isolated.IsolationError("injected pre-delete failure")
+
+        for fail_hook in (False, True):
+            with self.subTest(fail_hook=fail_hook):
+                events.clear()
+                fixture = Fixture()
+                fixture.fail_hook = fail_hook
+                pods = {
+                    suffix: {"metadata": {
+                        "uid": "uid-" + suffix,
+                        "annotations": {"k8s.v1.cni.cncf.io/network-status":
+                                        json.dumps([{"interface": "net1",
+                                                     "ips": [isolated.secondary_ip(suffix)]}])}},
+                             "status": {"podIP": "10.0.0.1"}}
+                    for suffix in ("a", "b")
+                }
+
+                def k(*args, **kwargs):
+                    if "get" in args and "pod" in args:
+                        return types.SimpleNamespace(stdout=json.dumps(pods[args[args.index("pod") + 1][-1]]))
+                    return types.SimpleNamespace(stdout="")
+
+                def apply(name, value):
+                    if name.startswith("pod-"):
+                        events.append(("add", value["metadata"]["name"]))
+
+                witness = mock.Mock()
+                with mock.patch.object(isolated, "ForeignSwitch", return_value=witness), \
+                        mock.patch.object(fixture, "k", side_effect=k), \
+                        mock.patch.object(fixture, "apply", side_effect=apply), \
+                        mock.patch.object(fixture, "record") as record, \
+                        mock.patch.object(fixture, "verify_primary"), \
+                        mock.patch.object(fixture, "verify_bindings"), \
+                        mock.patch.object(fixture, "check_cni", side_effect=lambda p: events.append(("check", p))), \
+                        mock.patch.object(fixture, "verify_connectivity"), \
+                        mock.patch.object(fixture, "verify_foreign_resources"), \
+                        mock.patch.object(fixture, "delete_pods", side_effect=lambda p: events.append(("del", p))) as delete, \
+                        mock.patch.object(fixture, "verify_cleanup") as cleanup, \
+                        mock.patch.object(fixture, "verify_primary_connectivity_after_del"):
+                    if fail_hook:
+                        with self.assertRaisesRegex(isolated.IsolationError, "injected pre-delete failure"):
+                            fixture.test_endpoints()
+                        delete.assert_not_called()
+                        cleanup.assert_not_called()
+                        self.assertFalse(any(c.args[0] == "foreign-switch-result.json"
+                                             for c in record.call_args_list))
+                        witness.cleanup.assert_not_called()
+                    else:
+                        fixture.test_endpoints()
+                        delete.assert_called_once_with(pods)
+                        cleanup.assert_called_once_with(pods)
+                self.assertEqual(events[:4], [("add", "pod-a"), ("add", "pod-b"),
+                                              ("check", pods), ("hook", pods)])
+                if not fail_hook:
+                    self.assertEqual(events[4], ("del", pods))
 
 
 class SecondaryCentralManifestTests(unittest.TestCase):
@@ -257,22 +323,22 @@ class DatapathLookupTests(unittest.TestCase):
         self.assertEqual(result["tunnelKey"], 42)
         self.assertEqual(result["externalIDs"]["logical-switch"], self.switch)
 
-    def test_missing_or_ambiguous_datapath_rejected(self):
-        for rows in ([], [self.row(), self.row()], [self.row(switch=self.datapath)]):
-            with self.subTest(rows=rows), self.assertRaisesRegex(isolated.IsolationError, "found"):
+    def test_datapath_rejects_missing_ambiguous_invalid_or_malformed_input(self):
+        for case, rows, diagnostic in (("missing", [], "found 0"),
+                                       ("duplicate", [self.row(), self.row()], "found 2"),
+                                       ("wrong-switch", [self.row(switch=self.datapath)], "found 0")):
+            with self.subTest(case=case), self.assertRaisesRegex(isolated.IsolationError, diagnostic):
                 isolated.datapath_tunnel_key(self.doc(rows), self.switch)
-
-    def test_invalid_key_rejected(self):
         for value in (None, 0, -1, 0x1000000, "42", True, ["set", []]):
-            with self.subTest(value=value), self.assertRaisesRegex(isolated.IsolationError, "tunnel_key"):
+            with self.subTest(case="invalid-key", value=value), self.assertRaisesRegex(isolated.IsolationError, "tunnel_key"):
                 isolated.datapath_tunnel_key(self.doc([self.row(key=value)]), self.switch)
-
-    def test_unexpected_output_rejected(self):
         for raw in ("", "42", "not-json", "{}", self.doc([[]]),
                     self.doc([[["uuid", self.datapath], ["map", "bad"], 42]])):
-            with self.subTest(raw=raw), self.assertRaises(isolated.IsolationError):
+            with self.subTest(case="malformed-output", raw=raw), \
+                    self.assertRaisesRegex(isolated.IsolationError, "unexpected Datapath_Binding output"):
                 isolated.datapath_tunnel_key(raw, self.switch)
-        with self.assertRaises(isolated.IsolationError):
+        with self.subTest(case="invalid-switch-uuid"), \
+                self.assertRaisesRegex(isolated.IsolationError, "unexpected Datapath_Binding output"):
             isolated.datapath_tunnel_key(self.doc([self.row()]), "uuid\nuuid")
 
 
@@ -302,23 +368,21 @@ class PortBindingTests(unittest.TestCase):
             self.assertEqual(self.lab.wait_for_binding("port-a", "worker-a", "chassis-a"),
                              {"chassisUUID": self.uuid[1]})
 
-    def test_missing_wrong_chassis_wrong_worker_and_down_timeout(self):
-        for bindings, chassis in (
-                ([], [self.chassis]), ([self.binding], []),
-                ([["port-a", ["uuid", "other"], True, self.binding[3]]], [self.chassis]),
-                ([self.binding], [[self.uuid, "chassis-a", "worker-b"]]),
-                ([["port-a", self.uuid, False, self.binding[3]]], [self.chassis])):
-            with self.subTest(bindings=bindings, chassis=chassis), \
+    def test_binding_identity_and_ambiguity_fail_with_specific_diagnostics(self):
+        for case, bindings, chassis, diagnostic in (
+                ("missing-binding", [], [self.chassis], "timed out.*port-a.*worker-a"),
+                ("missing-chassis", [self.binding], [], "timed out.*port-a.*worker-a"),
+                ("wrong-chassis", [["port-a", ["uuid", "other"], True, self.binding[3]]],
+                 [self.chassis], "timed out.*port-a.*worker-a"),
+                ("wrong-worker", [self.binding], [[self.uuid, "chassis-a", "worker-b"]],
+                 "timed out.*port-a.*worker-a"),
+                ("down", [["port-a", self.uuid, False, self.binding[3]]],
+                 [self.chassis], "timed out.*port-a.*worker-a"),
+                ("duplicate-bindings", [self.binding, self.binding], [self.chassis], "ambiguous"),
+                ("duplicate-chassis", [self.binding], [self.chassis, self.chassis], "ambiguous")):
+            with self.subTest(case=case), \
                     mock.patch.object(self.lab, "k", side_effect=self.response(bindings, chassis)):
-                with self.assertRaisesRegex(isolated.IsolationError, "timed out.*port-a.*worker-a"):
-                    self.lab.wait_for_binding("port-a", "worker-a", "chassis-a", timeout=0)
-
-    def test_duplicate_bindings_or_chassis_rejected(self):
-        for bindings, chassis in (([self.binding, self.binding], [self.chassis]),
-                                  ([self.binding], [self.chassis, self.chassis])):
-            with self.subTest(bindings=bindings, chassis=chassis), \
-                    mock.patch.object(self.lab, "k", side_effect=self.response(bindings, chassis)):
-                with self.assertRaisesRegex(isolated.IsolationError, "ambiguous"):
+                with self.assertRaisesRegex(isolated.IsolationError, diagnostic):
                     self.lab.wait_for_binding("port-a", "worker-a", "chassis-a", timeout=0)
 
     def test_poll_retries_until_binding_becomes_ready(self):
@@ -422,13 +486,9 @@ class PrimaryOwnershipTests(unittest.TestCase):
         before = self.snapshot()
         after = self.snapshot()
         after["routes"].append({"dst": "10.244.240.10", "dev": "eth0"})
-        isolated.assert_primary_preserved(before, after)
-
-    def test_primary_routes_allow_additional_entries_after_cni_del(self):
-        before = self.snapshot()
-        after = self.snapshot()
-        after["routes"].append({"dst": "10.244.240.10", "dev": "eth0"})
-        isolated.assert_primary_restored(before, after)
+        for verifier in (isolated.assert_primary_preserved, isolated.assert_primary_restored):
+            with self.subTest(verifier=verifier.__name__):
+                verifier(before, after)
 
     def test_primary_identical_state_and_reordered_addresses_and_routes(self):
         before = self.snapshot()
@@ -703,14 +763,18 @@ class SecondaryRuntimeSafetyTests(unittest.TestCase):
         self.assertFalse((self.root / "ovs-vswitchd.log").exists())
         self.assertEqual(self.snapshot_dirs(), before)
 
-    def test_worker_starts_vswitchd_without_module_helper(self):
+    def test_worker_requests_scoped_vswitchd_start_after_module_preflight(self):
         result = self.run_script(self.worker)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.ovs_ctl_log.read_text().splitlines(),
-                         ["--no-ovs-vswitchd --system-id=random start"])
-        args = (self.root / "ovs-vswitchd.log").read_text()
+        self.assertIn("cannot establish ovsdb-server process identity", result.stderr)
+        commands = self.ovs_ctl_log.read_text().splitlines()
+        self.assertEqual(len(commands), 1)
+        self.assertIn("start", shlex.split(commands[0]))
+        self.assertIn("--no-ovs-vswitchd", shlex.split(commands[0]))
+        args = shlex.split((self.root / "ovs-vswitchd.log").read_text())
         self.assertIn("--pidfile=/var/run/openvswitch/ovs-vswitchd.pid", args)
         self.assertIn(f"unix:{self.ovs_run}/db.sock", args)
+        self.assertIn("phase=starting", (self.identity / "worker-owner").read_text())
 
     def test_worker_preflight_refuses_receipted_partial_startup(self):
         (self.identity / "worker-owner").write_text(
@@ -724,19 +788,45 @@ class SecondaryRuntimeSafetyTests(unittest.TestCase):
         self.assertFalse(self.ovs_ctl_log.exists())
         self.assertEqual(self.snapshot_dirs(), before)
 
-    def test_worker_preflight_refuses_pid_reuse_with_stale_receipt(self):
-        (self.identity / "worker-owner").write_text(
-            "owner=secondary-test-owner\nphase=ovs-running\novsdb=42:12345\n")
-        (self.ovs_run / "ovsdb-server.pid").write_text("42\n")
-        process = self.proc / "42"
-        process.mkdir()
-        (process / "stat").write_text(
-            "42 (ovsdb-server) S 9 " + " ".join(["0"] * 17) + " 99999\n")
-        self.ps.write_text("#!/bin/sh\nprintf ' 42 ovsdb-server\\n'\n")
+    def test_worker_cleanup_rejects_reused_pid_with_changed_start_ticks(self):
+        processes = ((201, "ovsdb-server"), (202, "ovs-vswitchd"))
+        body = ["#!/bin/sh", "set -eu", 'printf "%s\\n" "$*" >> "$OVS_CTL_LOG"',
+                'case "$*" in *start*)']
+        for pid, name in processes:
+            proc = self.proc / str(pid)
+            stat = " ".join(["S"] + [str(value) for value in range(1, 20)])
+            body.extend([
+                f"mkdir -p '{proc}'",
+                f"printf '%s\\n' '{name}' > '{proc / 'comm'}'",
+                f"printf '%s\\0' '{name}' '--pidfile=/var/run/openvswitch/{name}.pid' > '{proc / 'cmdline'}'",
+                f"printf '%s\\n' '{pid} ({name}) {stat}' > '{proc / 'stat'}'",
+                f"printf '%s\\n' '{pid}' > '{self.ovs_run / (name + '.pid')}'",
+            ])
+        body.extend(["exit 0;;", "esac", "exit 0"])
+        self.ovs_ctl.write_text("\n".join(body) + "\n")
+        self.ovs_ctl.chmod(0o755)
+        self.env["OVS_VSCTL"] = str(self.executable("ovs-vsctl", "exit 0\n"))
+        self.env["PATH"] = f"{self.root}:{self.env.get('PATH', '/usr/bin:/bin')}"
+        old_stat = " ".join(["S"] + [str(value) for value in range(1, 19)] + ["99999"])
+        self.ovn_ctl.write_text(
+            "#!/bin/sh\nset -eu\n"
+            f"printf '%s\\n' \"$*\" >> '{self.root / 'ovn-ctl.log'}'\n"
+            f"cp '{self.identity / 'worker-owner'}' '{self.root / 'before-cleanup'}'\n"
+            f"printf '%s\\n' '201 (ovsdb-server) {old_stat}' > '{self.proc / '201/stat'}'\n"
+            "exit 1\n")
         result = self.run_script(self.worker)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("runtime directory is not empty", result.stderr)
-        self.assertFalse(self.ovs_ctl_log.exists())
+        receipt = (self.root / "before-cleanup").read_text()
+        self.assertIn("owner=secondary-test-owner\n", receipt)
+        self.assertIn("phase=ovs-running\n", receipt)
+        self.assertIn("ovsdb=201:19\n", receipt)
+        self.assertIn("vswitchd=202:19\n", receipt)
+        self.assertIn("OVS process identity is incomplete or changed; preserving runtime", result.stderr)
+        self.assertNotIn("stop", self.ovs_ctl_log.read_text().split())
+        self.assertEqual((self.root / "ovn-ctl.log").read_text().splitlines(), ["start_controller"])
+        self.assertEqual((self.identity / "worker-owner").read_text(), receipt)
+        self.assertEqual((self.ovs_run / "ovsdb-server.pid").read_text().strip(), "201")
+        self.assertEqual((self.ovs_run / "ovs-vswitchd.pid").read_text().strip(), "202")
 
     def test_worker_preflight_rejects_conflicting_socket_before_ovs_start(self):
         (self.ovs_run / "db.sock").touch()
@@ -1327,19 +1417,15 @@ class OwnershipReceiptTests(unittest.TestCase):
                 self.receipt, changed, self.reference, self.owner, removed.append)
         self.assertEqual(removed, [])
 
-    def test_foreign_witness_is_unavailable_without_preexisting_inventory(self):
-        report = isolated.foreign_resource_report([])
-        self.assertEqual(report["status"], "FOREIGN_WITNESS_NOT_AVAILABLE")
-        self.assertEqual(report["resources"], [])
-
-    def test_foreign_witness_only_reports_preexisting_resources(self):
+    def test_foreign_resource_report_distinguishes_unavailable_captured_and_preserved(self):
         before = [{"scope": "worker", "links": {"br-int": {"ifindex": 7}}}]
-        report = isolated.foreign_resource_report(before)
-        self.assertEqual(report, {
-            "status": "FOREIGN_WITNESS_CAPTURED", "resources": before,
-        })
-        compared = isolated.foreign_resource_report(before, comparison_complete=True)
-        self.assertEqual(compared, {"status": "PRESERVED", "resources": before})
+        for case, resources, complete, expected in (
+                ("unavailable", [], False, {"status": "FOREIGN_WITNESS_NOT_AVAILABLE", "resources": [],
+                 "reason": "the isolated Kindnet/OVN test domain has no suitable pre-existing foreign OVS/OVN resource"}),
+                ("captured", before, False, {"status": "FOREIGN_WITNESS_CAPTURED", "resources": before}),
+                ("preserved", before, True, {"status": "PRESERVED", "resources": before})):
+            with self.subTest(case=case):
+                self.assertEqual(isolated.foreign_resource_report(resources, comparison_complete=complete), expected)
 
     def test_foreign_resource_comparison_requires_exact_preexisting_identity(self):
         before = [{"scope": "worker", "links": {"br-int": {"ifindex": 7}}}]

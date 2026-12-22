@@ -18,7 +18,9 @@ import (
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -323,9 +325,18 @@ func frameworkE2EOvsdbClient(ctx context.Context, address string) (ovsdbpb.Ovsdb
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := ovsdbpb.NewOvsdbServiceClient(conn).GetNetworks(ctx, &ovsdbpb.Empty{}); err != nil {
+	if _, err := ovsdbpb.NewOvsdbServiceClient(conn).GetNetworks(ctx, &ovsdbpb.Empty{}, grpc.WaitForReady(true)); err != nil {
 		_ = conn.Close()
 		return nil, nil, fmt.Errorf("check OVSDB management API %q: %w", address, err)
 	}
 	return ovsdbpb.NewOvsdbServiceClient(conn), conn, nil
+}
+
+func TestFrameworkE2EClientReadinessHonorsDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	client, conn, err := frameworkE2EOvsdbClient(ctx, "passthrough:///127.0.0.1:0")
+	if status.Code(err) != codes.DeadlineExceeded || client != nil || conn != nil {
+		t.Fatalf("readiness must wait for its deadline, not fail fast or return an unready client: %v", err)
+	}
 }

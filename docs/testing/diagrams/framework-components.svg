@@ -1,0 +1,190 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="734pt" height="609pt" viewBox="0.00 0.00 734.00 609.00">
+<rect width="100%" height="100%" fill="#ffffff" /><g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 591)">
+<title>framework</title>
+<polygon fill="#ffffff" stroke="transparent" points="-18,18 -18,-591 716,-591 716,18 -18,18" />
+<text text-anchor="middle" x="349" y="-554.6" font-family="DejaVu Sans" font-size="18.00" fill="#172b42">Test Suite V2 component dependency direction</text>
+
+<g id="node1" class="node">
+<title>Owner</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M549.5,-545C549.5,-545 389.5,-545 389.5,-545 383.5,-545 377.5,-539 377.5,-533 377.5,-533 377.5,-515 377.5,-515 377.5,-509 383.5,-503 389.5,-503 389.5,-503 549.5,-503 549.5,-503 555.5,-503 561.5,-509 561.5,-515 561.5,-515 561.5,-533 561.5,-533 561.5,-539 555.5,-545 549.5,-545" />
+<text text-anchor="middle" x="469.5" y="-527.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Owner: source pins, VM trust</text>
+<text text-anchor="middle" x="469.5" y="-515.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">and authorization</text>
+</g>
+
+<g id="node2" class="node">
+<title>CLI</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M342.5,-468C342.5,-468 308.5,-468 308.5,-468 302.5,-468 296.5,-462 296.5,-456 296.5,-456 296.5,-444 296.5,-444 296.5,-438 302.5,-432 308.5,-432 308.5,-432 342.5,-432 342.5,-432 348.5,-432 354.5,-438 354.5,-444 354.5,-444 354.5,-456 354.5,-456 354.5,-462 348.5,-468 342.5,-468" />
+<text text-anchor="middle" x="325.5" y="-447.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">run.py</text>
+</g>
+
+<g id="edge1" class="edge">
+<title>Owner-&gt;CLI</title>
+<path fill="none" stroke="#49687f" d="M429.39,-502.94C408.34,-492.42 382.73,-479.62 362.21,-469.35" />
+<polygon fill="#49687f" stroke="#49687f" points="363.3,-466.77 354.9,-465.7 360.8,-471.78 363.3,-466.77" />
+</g>
+
+<g id="node14" class="node">
+<title>Replay</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M686,-36C686,-36 441,-36 441,-36 435,-36 429,-30 429,-24 429,-24 429,-12 429,-12 429,-6 435,0 441,0 441,0 686,0 686,0 692,0 698,-6 698,-12 698,-12 698,-24 698,-24 698,-30 692,-36 686,-36" />
+<text text-anchor="middle" x="563.5" y="-15.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Semantic validators and cleanup acceptance</text>
+</g>
+
+<g id="edge16" class="edge">
+<title>Owner-&gt;Replay</title>
+<path fill="none" stroke="#49687f" d="M512.7,-502.83C555.12,-479.7 613.5,-437.43 613.5,-380 613.5,-380 613.5,-380 613.5,-159 613.5,-116.54 592.85,-70.83 578.09,-43.58" />
+<polygon fill="#49687f" stroke="#49687f" points="580.44,-42.04 574.1,-36.41 575.54,-44.76 580.44,-42.04" />
+</g>
+
+<g id="node3" class="node">
+<title>Standalone</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M186.5,-397C186.5,-397 22.5,-397 22.5,-397 16.5,-397 10.5,-391 10.5,-385 10.5,-385 10.5,-373 10.5,-373 10.5,-367 16.5,-361 22.5,-361 22.5,-361 186.5,-361 186.5,-361 192.5,-361 198.5,-367 198.5,-373 198.5,-373 198.5,-385 198.5,-385 198.5,-391 192.5,-397 186.5,-397" />
+<text text-anchor="middle" x="104.5" y="-376.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Standalone phase entrypoints</text>
+</g>
+
+<g id="edge2" class="edge">
+<title>CLI-&gt;Standalone</title>
+<path fill="none" stroke="#49687f" d="M296.15,-439.84C263.32,-429.59 209.2,-412.69 166.82,-399.46" />
+<polygon fill="#49687f" stroke="#49687f" points="167.53,-396.74 159.05,-397.03 165.86,-402.09 167.53,-396.74" />
+</g>
+
+<g id="node4" class="node">
+<title>Kubernetes</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M416.5,-397C416.5,-397 234.5,-397 234.5,-397 228.5,-397 222.5,-391 222.5,-385 222.5,-385 222.5,-373 222.5,-373 222.5,-367 228.5,-361 234.5,-361 234.5,-361 416.5,-361 416.5,-361 422.5,-361 428.5,-367 428.5,-373 428.5,-373 428.5,-385 428.5,-385 428.5,-391 422.5,-397 416.5,-397" />
+<text text-anchor="middle" x="325.5" y="-376.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Guarded Kubernetes qualification</text>
+</g>
+
+<g id="edge3" class="edge">
+<title>CLI-&gt;Kubernetes</title>
+<path fill="none" stroke="#49687f" d="M325.5,-431.94C325.5,-423.96 325.5,-414.28 325.5,-405.46" />
+<polygon fill="#49687f" stroke="#49687f" points="328.3,-405.34 325.5,-397.34 322.7,-405.34 328.3,-405.34" />
+</g>
+
+<g id="node5" class="node">
+<title>Guards</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M197,-323C197,-323 12,-323 12,-323 6,-323 0,-317 0,-311 0,-311 0,-299 0,-299 0,-293 6,-287 12,-287 12,-287 197,-287 197,-287 203,-287 209,-293 209,-299 209,-299 209,-311 209,-311 209,-317 203,-323 197,-323" />
+<text text-anchor="middle" x="104.5" y="-302.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Infrastructure and runtime guards</text>
+</g>
+
+<g id="edge4" class="edge">
+<title>Standalone-&gt;Guards</title>
+<path fill="none" stroke="#49687f" d="M104.5,-360.94C104.5,-352.19 104.5,-341.35 104.5,-331.63" />
+<polygon fill="#49687f" stroke="#49687f" points="107.3,-331.44 104.5,-323.44 101.7,-331.44 107.3,-331.44" />
+</g>
+
+<g id="node6" class="node">
+<title>Workflow</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M402,-323C402,-323 245,-323 245,-323 239,-323 233,-317 233,-311 233,-311 233,-299 233,-299 233,-293 239,-287 245,-287 245,-287 402,-287 402,-287 408,-287 414,-293 414,-299 414,-299 414,-311 414,-311 414,-317 408,-323 402,-323" />
+<text text-anchor="middle" x="323.5" y="-302.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Common execution workflow</text>
+</g>
+
+<g id="edge5" class="edge">
+<title>Standalone-&gt;Workflow</title>
+<path fill="none" stroke="#49687f" d="M156.4,-360.94C188.6,-350.35 230.1,-336.71 263.68,-325.67" />
+<polygon fill="#49687f" stroke="#49687f" points="264.87,-328.22 271.59,-323.07 263.12,-322.9 264.87,-328.22" />
+</g>
+
+<g id="edge6" class="edge">
+<title>Kubernetes-&gt;Guards</title>
+<path fill="none" stroke="#49687f" d="M273.13,-360.94C240.63,-350.35 198.76,-336.71 164.87,-325.67" />
+<polygon fill="#49687f" stroke="#49687f" points="165.35,-322.88 156.88,-323.07 163.62,-328.21 165.35,-322.88" />
+</g>
+
+<g id="edge7" class="edge">
+<title>Kubernetes-&gt;Workflow</title>
+<path fill="none" stroke="#49687f" d="M325.03,-360.94C324.78,-352.19 324.48,-341.35 324.21,-331.63" />
+<polygon fill="#49687f" stroke="#49687f" points="327.01,-331.36 323.98,-323.44 321.41,-331.52 327.01,-331.36" />
+</g>
+
+<g id="node7" class="node">
+<title>Runner</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M398,-249C398,-249 333,-249 333,-249 327,-249 321,-243 321,-237 321,-237 321,-225 321,-225 321,-219 327,-213 333,-213 333,-213 398,-213 398,-213 404,-213 410,-219 410,-225 410,-225 410,-237 410,-237 410,-243 404,-249 398,-249" />
+<text text-anchor="middle" x="365.5" y="-228.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">SuiteRunner</text>
+</g>
+
+<g id="edge8" class="edge">
+<title>Workflow-&gt;Runner</title>
+<path fill="none" stroke="#49687f" d="M333.45,-286.94C338.76,-277.84 345.39,-266.48 351.24,-256.45" />
+<polygon fill="#49687f" stroke="#49687f" points="353.71,-257.76 355.33,-249.44 348.88,-254.94 353.71,-257.76" />
+</g>
+
+<g id="node9" class="node">
+<title>Cases</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M338,-178C338,-178 209,-178 209,-178 203,-178 197,-172 197,-166 197,-166 197,-154 197,-154 197,-148 203,-142 209,-142 209,-142 338,-142 338,-142 344,-142 350,-148 350,-154 350,-154 350,-166 350,-166 350,-172 344,-178 338,-178" />
+<text text-anchor="middle" x="273.5" y="-157.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Reusable case handlers</text>
+</g>
+
+<g id="edge10" class="edge">
+<title>Runner-&gt;Cases</title>
+<path fill="none" stroke="#49687f" d="M342.76,-212.94C330.71,-203.9 315.76,-192.7 302.84,-183.01" />
+<polygon fill="#49687f" stroke="#49687f" points="304.38,-180.66 296.3,-178.1 301.02,-185.14 304.38,-180.66" />
+</g>
+
+<g id="node8" class="node">
+<title>Catalog</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M564.5,-326C564.5,-326 450.5,-326 450.5,-326 444.5,-326 438.5,-320 438.5,-314 438.5,-314 438.5,-296 438.5,-296 438.5,-290 444.5,-284 450.5,-284 450.5,-284 564.5,-284 564.5,-284 570.5,-284 576.5,-290 576.5,-296 576.5,-296 576.5,-314 576.5,-314 576.5,-320 570.5,-326 564.5,-326" />
+<text text-anchor="middle" x="507.5" y="-308.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Contract catalog and</text>
+<text text-anchor="middle" x="507.5" y="-296.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">profile applicability</text>
+</g>
+
+<g id="edge9" class="edge">
+<title>Catalog-&gt;Runner</title>
+<path fill="none" stroke="#49687f" d="M467.95,-283.94C448.73,-274.2 425.67,-262.51 406.3,-252.69" />
+<polygon fill="#49687f" stroke="#49687f" points="407.47,-250.14 399.07,-249.02 404.94,-255.14 407.47,-250.14" />
+</g>
+
+<g id="node11" class="node">
+<title>Adapters</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M290.5,-107C290.5,-107 158.5,-107 158.5,-107 152.5,-107 146.5,-101 146.5,-95 146.5,-95 146.5,-83 146.5,-83 146.5,-77 152.5,-71 158.5,-71 158.5,-71 290.5,-71 290.5,-71 296.5,-71 302.5,-77 302.5,-83 302.5,-83 302.5,-95 302.5,-95 302.5,-101 296.5,-107 290.5,-107" />
+<text text-anchor="middle" x="224.5" y="-86.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Profile runtime adapters</text>
+</g>
+
+<g id="edge12" class="edge">
+<title>Cases-&gt;Adapters</title>
+<path fill="none" stroke="#49687f" d="M261.39,-141.94C255.43,-133.55 248.14,-123.28 241.61,-114.1" />
+<polygon fill="#49687f" stroke="#49687f" points="243.73,-112.24 236.81,-107.34 239.16,-115.48 243.73,-112.24" />
+</g>
+
+<g id="node13" class="node">
+<title>Evidence</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M564,-107C564,-107 339,-107 339,-107 333,-107 327,-101 327,-95 327,-95 327,-83 327,-83 327,-77 333,-71 339,-71 339,-71 564,-71 564,-71 570,-71 576,-77 576,-83 576,-83 576,-95 576,-95 576,-101 570,-107 564,-107" />
+<text text-anchor="middle" x="451.5" y="-86.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Persisted observations and raw evidence</text>
+</g>
+
+<g id="edge13" class="edge">
+<title>Cases-&gt;Evidence</title>
+<path fill="none" stroke="#49687f" d="M317.5,-141.94C342.42,-132.28 373.74,-120.14 399.83,-110.03" />
+<polygon fill="#49687f" stroke="#49687f" points="400.94,-112.6 407.39,-107.1 398.92,-107.38 400.94,-112.6" />
+</g>
+
+<g id="node10" class="node">
+<title>Expectations</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M284.5,-249C284.5,-249 176.5,-249 176.5,-249 170.5,-249 164.5,-243 164.5,-237 164.5,-237 164.5,-225 164.5,-225 164.5,-219 170.5,-213 176.5,-213 176.5,-213 284.5,-213 284.5,-213 290.5,-213 296.5,-219 296.5,-225 296.5,-225 296.5,-237 296.5,-237 296.5,-243 290.5,-249 284.5,-249" />
+<text text-anchor="middle" x="230.5" y="-228.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Profile expectations</text>
+</g>
+
+<g id="edge11" class="edge">
+<title>Expectations-&gt;Cases</title>
+<path fill="none" stroke="#49687f" d="M241.13,-212.94C246.31,-204.63 252.63,-194.48 258.31,-185.37" />
+<polygon fill="#49687f" stroke="#49687f" points="260.84,-186.61 262.69,-178.34 256.09,-183.65 260.84,-186.61" />
+</g>
+
+<g id="node12" class="node">
+<title>Runtime</title>
+<path fill="#f0f5fa" stroke="#647e95" d="M343,-36C343,-36 106,-36 106,-36 100,-36 94,-30 94,-24 94,-24 94,-12 94,-12 94,-6 100,0 106,0 106,0 343,0 343,0 349,0 355,-6 355,-12 355,-12 355,-24 355,-24 355,-30 349,-36 343,-36" />
+<text text-anchor="middle" x="224.5" y="-15.2" font-family="DejaVu Sans" font-size="11.00" fill="#172b42">Owned OVN / OVS / GoBGP / FRR resources</text>
+</g>
+
+<g id="edge14" class="edge">
+<title>Adapters-&gt;Runtime</title>
+<path fill="none" stroke="#49687f" d="M224.5,-70.94C224.5,-62.96 224.5,-53.28 224.5,-44.46" />
+<polygon fill="#49687f" stroke="#49687f" points="227.3,-44.34 224.5,-36.34 221.7,-44.34 227.3,-44.34" />
+</g>
+
+<g id="edge15" class="edge">
+<title>Evidence-&gt;Replay</title>
+<path fill="none" stroke="#49687f" d="M479.19,-70.94C494.13,-61.74 512.72,-50.28 528.64,-40.48" />
+<polygon fill="#49687f" stroke="#49687f" points="530.4,-42.68 535.74,-36.1 527.47,-37.91 530.4,-42.68" />
+</g>
+</g>
+</svg>

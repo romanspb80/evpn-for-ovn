@@ -108,6 +108,7 @@ class LabCertificatesTest(unittest.TestCase):
         (checkout / "frr").mkdir()
         shutil.copyfile(SCRIPT, checkout / "tools/generate-lab-certs.sh")
         shutil.copyfile(ROOT / "tools/e2e/containerlab.py", checkout / "tools/e2e/containerlab.py")
+        shutil.copyfile(ROOT / "tools/e2e/ovn_image.py", checkout / "tools/e2e/ovn_image.py")
         for name in ("daemons", "vtysh.conf"):
             shutil.copyfile(ROOT / "frr" / name, checkout / "frr" / name)
         bootstrap = checkout / "deploy/containerlab/deploy-kind-frr.sh"
@@ -141,6 +142,7 @@ class LabCertificatesTest(unittest.TestCase):
         result = subprocess.run(["bash", str(bootstrap)], cwd=checkout, env=env,
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertTrue((self.directory / "lab/containerlab-deploy.log").is_file(), result.stderr)
         self.assertIn("TLS_READY_DEPLOY_NOT_EXECUTED",
                       (self.directory / "lab/containerlab-deploy.log").read_text())
         self.assertTrue((self.directory / "home/.local/state/evpn-for-ovn/containerlab/tls/client.pem").is_file())

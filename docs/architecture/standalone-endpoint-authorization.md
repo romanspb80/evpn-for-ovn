@@ -14,7 +14,7 @@ revisions through a durable fence, and intersects authorized endpoints with
 current OVN state. OVN external IDs alone do not authorize advertisement.
 
 The runtime attests the actual local GoBGP Unix API peer and process before
-using speaker state. A TCP endpoint, successful health check, historical
+using speaker state. A TCP endpoint, successful health check, earlier
 receipt or matching executable name is not enough. Policy and attestation
 failures block new advertisement and unsafe cleanup; they do not justify
 adopting ambiguous routes.

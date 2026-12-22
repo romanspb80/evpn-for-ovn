@@ -7,7 +7,7 @@ require (
 	github.com/containernetworking/cni v1.3.0
 	github.com/go-logr/logr v1.4.3
 	github.com/google/uuid v1.6.0
-	github.com/osrg/gobgp/v4 v4.7.0
+	github.com/osrg/gobgp/v4 v4.12.0
 	github.com/ovn-kubernetes/libovsdb v0.8.2-0.20260302130604-c07ce22366ac
 	github.com/ovn-kubernetes/ovn-kubernetes/go-controller v0.0.0-20260501210012-834f7acbb6e0
 	github.com/vishvananda/netlink v1.3.2-0.20260320193013-72a8cd7e0a73

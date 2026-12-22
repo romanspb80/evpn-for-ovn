@@ -1,0 +1,1036 @@
+{
+  "importAfter": {
+    "Receipts": [
+      {
+        "Controller": "82242a9d-bde7-46ab-b602-d61cf267f18f",
+        "Devices": [
+          {
+            "Alias": "",
+            "Ifindex": 9,
+            "Kind": "bridge",
+            "Local": "",
+            "MAC": "2e:c0:16:a2:89:bf",
+            "MasterIndex": 0,
+            "Name": "evpnbr1000",
+            "Port": 0,
+            "VNI": 0
+          },
+          {
+            "Alias": "",
+            "Ifindex": 10,
+            "Kind": "vxlan",
+            "Local": "198.18.10.2",
+            "MAC": "2e:c0:16:a2:89:bf",
+            "MasterIndex": 9,
+            "Name": "evpnvx1000",
+            "Port": 60100,
+            "VNI": 1000
+          }
+        ],
+        "Endpoint": {
+          "IP": "10.200.1.101",
+          "Key": "05e434bff2f8055dc0907af0d73c8049044f9ab6af2637cdd6449dd856c588fb",
+          "MAC": "02:00:00:fb:00:65",
+          "NetworkID": "lab-b-ext",
+          "RemoteVTEP": "198.18.10.4",
+          "Routes": [
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "a507d8c597ffd1a101b08be0a2bf36d18351619b72fc4ceeacd03324a948e51b",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "eec0782387218c92e5213e3ecfe438b4d046335c7216e166f6874070c0cdb5aa",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            },
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "3d409affa69b1845deed94301699abf8e180e1ccf9e5172d8f1fe536aca6f792",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "10.200.1.101",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "f06db59c74f1490e008cf23b37fa7f7a3233e9e17448577dd2a1e3f9d68c3bd0",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            }
+          ],
+          "VNI": 1000,
+          "ValidationState": "validated"
+        },
+        "FDB": {
+          "ACK": true,
+          "DeleteACK": false,
+          "Error": "",
+          "Observed": {
+            "Family": 7,
+            "Flags": 18,
+            "FlagsExt": 0,
+            "IP": "198.18.10.4",
+            "Ifindex": 10,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 192,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Request": {
+            "Family": 7,
+            "Flags": 18,
+            "FlagsExt": 0,
+            "IP": "198.18.10.4",
+            "Ifindex": 10,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 192,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Status": "confirmed"
+        },
+        "Generation": 2,
+        "Incarnation": 2,
+        "Neighbor": {
+          "ACK": true,
+          "DeleteACK": false,
+          "Error": "",
+          "Observed": {
+            "Family": 2,
+            "Flags": 16,
+            "FlagsExt": 0,
+            "IP": "10.200.1.101",
+            "Ifindex": 9,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 64,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Request": {
+            "Family": 2,
+            "Flags": 16,
+            "FlagsExt": 0,
+            "IP": "10.200.1.101",
+            "Ifindex": 9,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 64,
+            "Type": 0,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Status": "confirmed"
+        },
+        "Network": {
+          "BridgeDevice": "evpnbr1000",
+          "LogicalSwitch": "ls-lab-b",
+          "NetworkID": "lab-b-ext",
+          "VNI": 1000,
+          "VXLANDevice": "evpnvx1000"
+        },
+        "Retiring": false,
+        "Status": "applied",
+        "Target": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f/NS(4:4026532335)"
+      }
+    ],
+    "RecoveryState": "RUNNING",
+    "Snapshot": {
+      "Authoritative": true,
+      "Endpoints": [
+        {
+          "IP": "10.200.1.101",
+          "Key": "05e434bff2f8055dc0907af0d73c8049044f9ab6af2637cdd6449dd856c588fb",
+          "MAC": "02:00:00:fb:00:65",
+          "NetworkID": "lab-b-ext",
+          "RemoteVTEP": "198.18.10.4",
+          "Routes": [
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "a507d8c597ffd1a101b08be0a2bf36d18351619b72fc4ceeacd03324a948e51b",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "eec0782387218c92e5213e3ecfe438b4d046335c7216e166f6874070c0cdb5aa",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            },
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "3d409affa69b1845deed94301699abf8e180e1ccf9e5172d8f1fe536aca6f792",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "10.200.1.101",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "f06db59c74f1490e008cf23b37fa7f7a3233e9e17448577dd2a1e3f9d68c3bd0",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            }
+          ],
+          "VNI": 1000,
+          "ValidationState": "validated"
+        }
+      ],
+      "Generation": 2,
+      "Issues": [
+        {
+          "PathKey": "01dcae369e98b645589f47a97a7dac35cace9038869a206aa389a6302ac755aa",
+          "Reason": "not an eligible current remote Type-2 path"
+        }
+      ]
+    },
+    "Time": "2026-12-12T16:59:03.713442532Z",
+    "Withdrawals": null
+  },
+  "importBefore": {
+    "Receipts": [
+      {
+        "Controller": "82242a9d-bde7-46ab-b602-d61cf267f18f",
+        "Devices": [
+          {
+            "Alias": "",
+            "Ifindex": 9,
+            "Kind": "bridge",
+            "Local": "",
+            "MAC": "2e:c0:16:a2:89:bf",
+            "MasterIndex": 0,
+            "Name": "evpnbr1000",
+            "Port": 0,
+            "VNI": 0
+          },
+          {
+            "Alias": "",
+            "Ifindex": 10,
+            "Kind": "vxlan",
+            "Local": "198.18.10.2",
+            "MAC": "2e:c0:16:a2:89:bf",
+            "MasterIndex": 9,
+            "Name": "evpnvx1000",
+            "Port": 60100,
+            "VNI": 1000
+          }
+        ],
+        "Endpoint": {
+          "IP": "10.200.1.101",
+          "Key": "05e434bff2f8055dc0907af0d73c8049044f9ab6af2637cdd6449dd856c588fb",
+          "MAC": "02:00:00:fb:00:65",
+          "NetworkID": "lab-b-ext",
+          "RemoteVTEP": "198.18.10.4",
+          "Routes": [
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "a507d8c597ffd1a101b08be0a2bf36d18351619b72fc4ceeacd03324a948e51b",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "eec0782387218c92e5213e3ecfe438b4d046335c7216e166f6874070c0cdb5aa",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            },
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "3d409affa69b1845deed94301699abf8e180e1ccf9e5172d8f1fe536aca6f792",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "10.200.1.101",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "f06db59c74f1490e008cf23b37fa7f7a3233e9e17448577dd2a1e3f9d68c3bd0",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            }
+          ],
+          "VNI": 1000,
+          "ValidationState": "validated"
+        },
+        "FDB": {
+          "ACK": true,
+          "DeleteACK": false,
+          "Error": "",
+          "Observed": {
+            "Family": 7,
+            "Flags": 18,
+            "FlagsExt": 0,
+            "IP": "198.18.10.4",
+            "Ifindex": 10,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 192,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Request": {
+            "Family": 7,
+            "Flags": 18,
+            "FlagsExt": 0,
+            "IP": "198.18.10.4",
+            "Ifindex": 10,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 192,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Status": "confirmed"
+        },
+        "Generation": 2,
+        "Incarnation": 2,
+        "Neighbor": {
+          "ACK": true,
+          "DeleteACK": false,
+          "Error": "",
+          "Observed": {
+            "Family": 2,
+            "Flags": 16,
+            "FlagsExt": 0,
+            "IP": "10.200.1.101",
+            "Ifindex": 9,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 64,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Request": {
+            "Family": 2,
+            "Flags": 16,
+            "FlagsExt": 0,
+            "IP": "10.200.1.101",
+            "Ifindex": 9,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 64,
+            "Type": 0,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Status": "confirmed"
+        },
+        "Network": {
+          "BridgeDevice": "evpnbr1000",
+          "LogicalSwitch": "ls-lab-b",
+          "NetworkID": "lab-b-ext",
+          "VNI": 1000,
+          "VXLANDevice": "evpnvx1000"
+        },
+        "Retiring": false,
+        "Status": "applied",
+        "Target": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f/NS(4:4026532335)"
+      }
+    ],
+    "RecoveryState": "RUNNING",
+    "Snapshot": {
+      "Authoritative": true,
+      "Endpoints": [
+        {
+          "IP": "10.200.1.101",
+          "Key": "05e434bff2f8055dc0907af0d73c8049044f9ab6af2637cdd6449dd856c588fb",
+          "MAC": "02:00:00:fb:00:65",
+          "NetworkID": "lab-b-ext",
+          "RemoteVTEP": "198.18.10.4",
+          "Routes": [
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "a507d8c597ffd1a101b08be0a2bf36d18351619b72fc4ceeacd03324a948e51b",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "eec0782387218c92e5213e3ecfe438b4d046335c7216e166f6874070c0cdb5aa",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            },
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "3d409affa69b1845deed94301699abf8e180e1ccf9e5172d8f1fe536aca6f792",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "10.200.1.101",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "f06db59c74f1490e008cf23b37fa7f7a3233e9e17448577dd2a1e3f9d68c3bd0",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            }
+          ],
+          "VNI": 1000,
+          "ValidationState": "validated"
+        }
+      ],
+      "Generation": 2,
+      "Issues": [
+        {
+          "PathKey": "01dcae369e98b645589f47a97a7dac35cace9038869a206aa389a6302ac755aa",
+          "Reason": "not an eligible current remote Type-2 path"
+        }
+      ]
+    },
+    "Time": "2026-12-12T16:58:30.319120322Z",
+    "Withdrawals": [
+      {
+        "Controller": "82242a9d-bde7-46ab-b602-d61cf267f18f",
+        "Devices": [
+          {
+            "Alias": "",
+            "Ifindex": 9,
+            "Kind": "bridge",
+            "Local": "",
+            "MAC": "2e:c0:16:a2:89:bf",
+            "MasterIndex": 0,
+            "Name": "evpnbr1000",
+            "Port": 0,
+            "VNI": 0
+          },
+          {
+            "Alias": "",
+            "Ifindex": 10,
+            "Kind": "vxlan",
+            "Local": "198.18.10.2",
+            "MAC": "2e:c0:16:a2:89:bf",
+            "MasterIndex": 9,
+            "Name": "evpnvx1000",
+            "Port": 60100,
+            "VNI": 1000
+          }
+        ],
+        "Endpoint": {
+          "IP": "",
+          "Key": "cc1afe1923351eaebadb8d4270c9c595999b1059b1e646a4a521acac6f4d2c77",
+          "MAC": "02:00:00:fb:00:65",
+          "NetworkID": "lab-b-ext",
+          "RemoteVTEP": "198.18.10.4",
+          "Routes": [
+            {
+              "NetworkID": "lab-b-ext",
+              "Route": {
+                "AttributeKey": "a507d8c597ffd1a101b08be0a2bf36d18351619b72fc4ceeacd03324a948e51b",
+                "Best": true,
+                "Classification": "remote",
+                "ESI": "00000000000000000000",
+                "Encapsulation": [
+                  "vxlan"
+                ],
+                "EthernetTag": 0,
+                "Filtered": false,
+                "IP": "",
+                "Labels": [
+                  1000
+                ],
+                "MAC": "02:00:00:fb:00:65",
+                "NextHop": "198.18.10.4",
+                "NexthopInvalid": false,
+                "RD": "64512:1000",
+                "RouteTargets": [
+                  "64512:1000"
+                ],
+                "RouteType": 2,
+                "Source": {
+                  "Identifier": 0,
+                  "Key": "eec0782387218c92e5213e3ecfe438b4d046335c7216e166f6874070c0cdb5aa",
+                  "LocalIdentifier": 1,
+                  "NeighborIP": "198.18.10.4",
+                  "SourceASN": 64512,
+                  "SourceID": "198.18.10.4"
+                },
+                "Stale": false
+              },
+              "VNI": 1000
+            }
+          ],
+          "VNI": 1000,
+          "ValidationState": "validated"
+        },
+        "FDB": {
+          "ACK": true,
+          "DeleteACK": true,
+          "Error": "",
+          "Observed": {
+            "Family": 7,
+            "Flags": 18,
+            "FlagsExt": 0,
+            "IP": "198.18.10.4",
+            "Ifindex": 10,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 192,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Request": {
+            "Family": 7,
+            "Flags": 18,
+            "FlagsExt": 0,
+            "IP": "198.18.10.4",
+            "Ifindex": 10,
+            "MAC": "02:00:00:fb:00:65",
+            "Master": 0,
+            "State": 192,
+            "Type": 1,
+            "VLAN": 0,
+            "VNI": 0
+          },
+          "Status": "absent-confirmed"
+        },
+        "Generation": 1,
+        "Incarnation": 1,
+        "Neighbor": null,
+        "Network": {
+          "BridgeDevice": "evpnbr1000",
+          "LogicalSwitch": "ls-lab-b",
+          "NetworkID": "lab-b-ext",
+          "VNI": 1000,
+          "VXLANDevice": "evpnvx1000"
+        },
+        "Retiring": true,
+        "Status": "withdrawn",
+        "Target": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f/NS(4:4026532335)"
+      }
+    ]
+  },
+  "ownershipAfter": {
+    "foreignOwnershipAdopted": false,
+    "pathUUIDs": [
+      "38bb86b9-f51e-46bb-8f06-b01e1b0f4185",
+      "575d1745-4ae8-4833-b589-2791c1300ff0"
+    ],
+    "pending": null,
+    "receiptCount": 2
+  },
+  "ownershipBefore": {
+    "foreignOwnershipAdopted": false,
+    "pathUUIDs": [
+      "38bb86b9-f51e-46bb-8f06-b01e1b0f4185",
+      "575d1745-4ae8-4833-b589-2791c1300ff0"
+    ],
+    "pending": null,
+    "receiptCount": 2
+  },
+  "processAfter": {
+    "executable": "/usr/local/bin/evpn_node_agent",
+    "exportLaunchTime": 1797094723.337157,
+    "exportStatusAfter": {
+      "Error": "",
+      "Observations": [
+        {
+          "EndpointID": "lab-b-local-endpoint-a",
+          "Incarnation": "",
+          "Reason": "trusted policy exactly matches authoritative ready local OVN state",
+          "State": "eligible"
+        },
+        {
+          "EndpointID": "lab-b-local-endpoint-b",
+          "Incarnation": "",
+          "Reason": "endpoint is absent from the trusted policy",
+          "State": "ineligible"
+        },
+        {
+          "EndpointID": "lab-b-survivor-endpoint-a",
+          "Incarnation": "",
+          "Reason": "trusted policy exactly matches authoritative ready local OVN state",
+          "State": "eligible"
+        }
+      ],
+      "Result": {
+        "Applied": [
+          {
+            "Endpoint": {
+              "Advertise": true,
+              "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+              "EndpointID": "lab-b-local-endpoint-a",
+              "IPAddresses": [
+                "10.200.1.10"
+              ],
+              "Incarnation": "attachment-generation:2",
+              "LocalVTEP": "198.18.10.2",
+              "MACAddress": "02:00:00:fb:00:0a",
+              "MACOnly": false,
+              "NetworkID": "lab-b-ext",
+              "NodeName": "evpn-lab-b-ovn-a",
+              "RouteDistinguisher": "198.18.10.2:1000",
+              "RouteTargets": [
+                "64512:1000"
+              ],
+              "VNI": 1000
+            },
+            "PathUUID": "575d1745-4ae8-4833-b589-2791c1300ff0"
+          },
+          {
+            "Endpoint": {
+              "Advertise": true,
+              "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+              "EndpointID": "lab-b-survivor-endpoint-a",
+              "IPAddresses": [
+                "10.200.1.11"
+              ],
+              "Incarnation": "attachment-generation:1",
+              "LocalVTEP": "198.18.10.2",
+              "MACAddress": "02:00:00:fb:00:0b",
+              "MACOnly": false,
+              "NetworkID": "lab-b-ext",
+              "NodeName": "evpn-lab-b-ovn-a",
+              "RouteDistinguisher": "198.18.10.2:1000",
+              "RouteTargets": [
+                "64512:1000"
+              ],
+              "VNI": 1000
+            },
+            "PathUUID": "38bb86b9-f51e-46bb-8f06-b01e1b0f4185"
+          }
+        ],
+        "Desired": [
+          {
+            "Advertise": true,
+            "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+            "EndpointID": "lab-b-local-endpoint-a",
+            "IPAddresses": [
+              "10.200.1.10"
+            ],
+            "Incarnation": "attachment-generation:2",
+            "LocalVTEP": "198.18.10.2",
+            "MACAddress": "02:00:00:fb:00:0a",
+            "MACOnly": false,
+            "NetworkID": "lab-b-ext",
+            "NodeName": "evpn-lab-b-ovn-a",
+            "RouteDistinguisher": "198.18.10.2:1000",
+            "RouteTargets": [
+              "64512:1000"
+            ],
+            "VNI": 1000
+          },
+          {
+            "Advertise": true,
+            "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+            "EndpointID": "lab-b-survivor-endpoint-a",
+            "IPAddresses": [
+              "10.200.1.11"
+            ],
+            "Incarnation": "attachment-generation:1",
+            "LocalVTEP": "198.18.10.2",
+            "MACAddress": "02:00:00:fb:00:0b",
+            "MACOnly": false,
+            "NetworkID": "lab-b-ext",
+            "NodeName": "evpn-lab-b-ovn-a",
+            "RouteDistinguisher": "198.18.10.2:1000",
+            "RouteTargets": [
+              "64512:1000"
+            ],
+            "VNI": 1000
+          }
+        ],
+        "DryRun": false,
+        "OwnershipUnverified": false,
+        "RecoveryState": "RUNNING"
+      },
+      "SpeakerProcess": {
+        "BootID": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f",
+        "Executable": "/opt/lab-a/bin/gobgpd",
+        "ExecutableSHA256": "ab1e08fc2ad787eeb5f6f98d42a7a4aca5c7be17ebf9359fb5fc36594b8dd35c",
+        "PID": 443,
+        "PIDNamespace": "pid:[4026532334]",
+        "StartTicks": "35572243",
+        "UID": 0,
+        "Workload": {
+          "ConfigDigest": "",
+          "ConfigUID": "",
+          "ContainerID": "",
+          "DaemonSetUID": "",
+          "ImageDigest": "",
+          "NodeUID": "",
+          "PodUID": ""
+        },
+        "standalone": {
+          "argumentsSHA256": "0af4f7acc5997d0e8e02b2163c920c03b8ddaa6bf900ddb144323767dbd60c98",
+          "asn": 64512,
+          "cgroupPath": "/system.slice/docker-a16445ff1503dbf3ba8ed21525133105ff9d83320282904f979f1b550ca79480.scope",
+          "executablePath": "/opt/lab-a/bin/gobgpd",
+          "executableSHA256": "ab1e08fc2ad787eeb5f6f98d42a7a4aca5c7be17ebf9359fb5fc36594b8dd35c",
+          "goBGPConfigSHA256": "5f880b74473cad9fe9e2aa7a159c6933e3d11bd4b71ceb51a401da3b51f4e358",
+          "installationUID": "ace7d577-91fd-5c39-85ea-8a08ffcf9434",
+          "nodeUID": "ef8d4067-22de-5b6a-ae69-a090aa2651f6",
+          "rootDevice": 49,
+          "rootInode": 3670989,
+          "rootMountNamespace": "mnt:[4026532331]",
+          "routerID": "198.18.10.2",
+          "serviceUID": "dbf639e5-5c04-57bd-b184-2c870b124787"
+        }
+      },
+      "Time": "2026-12-12T16:58:46.419938819Z"
+    },
+    "exportStatusBefore": {
+      "Error": "",
+      "Observations": [
+        {
+          "EndpointID": "lab-b-local-endpoint-a",
+          "Incarnation": "",
+          "Reason": "trusted policy exactly matches authoritative ready local OVN state",
+          "State": "eligible"
+        },
+        {
+          "EndpointID": "lab-b-local-endpoint-b",
+          "Incarnation": "",
+          "Reason": "endpoint is absent from the trusted policy",
+          "State": "ineligible"
+        },
+        {
+          "EndpointID": "lab-b-survivor-endpoint-a",
+          "Incarnation": "",
+          "Reason": "trusted policy exactly matches authoritative ready local OVN state",
+          "State": "eligible"
+        }
+      ],
+      "Result": {
+        "Applied": [
+          {
+            "Endpoint": {
+              "Advertise": true,
+              "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+              "EndpointID": "lab-b-local-endpoint-a",
+              "IPAddresses": [
+                "10.200.1.10"
+              ],
+              "Incarnation": "attachment-generation:2",
+              "LocalVTEP": "198.18.10.2",
+              "MACAddress": "02:00:00:fb:00:0a",
+              "MACOnly": false,
+              "NetworkID": "lab-b-ext",
+              "NodeName": "evpn-lab-b-ovn-a",
+              "RouteDistinguisher": "198.18.10.2:1000",
+              "RouteTargets": [
+                "64512:1000"
+              ],
+              "VNI": 1000
+            },
+            "PathUUID": "575d1745-4ae8-4833-b589-2791c1300ff0"
+          },
+          {
+            "Endpoint": {
+              "Advertise": true,
+              "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+              "EndpointID": "lab-b-survivor-endpoint-a",
+              "IPAddresses": [
+                "10.200.1.11"
+              ],
+              "Incarnation": "attachment-generation:1",
+              "LocalVTEP": "198.18.10.2",
+              "MACAddress": "02:00:00:fb:00:0b",
+              "MACOnly": false,
+              "NetworkID": "lab-b-ext",
+              "NodeName": "evpn-lab-b-ovn-a",
+              "RouteDistinguisher": "198.18.10.2:1000",
+              "RouteTargets": [
+                "64512:1000"
+              ],
+              "VNI": 1000
+            },
+            "PathUUID": "38bb86b9-f51e-46bb-8f06-b01e1b0f4185"
+          }
+        ],
+        "Desired": [
+          {
+            "Advertise": true,
+            "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+            "EndpointID": "lab-b-local-endpoint-a",
+            "IPAddresses": [
+              "10.200.1.10"
+            ],
+            "Incarnation": "attachment-generation:2",
+            "LocalVTEP": "198.18.10.2",
+            "MACAddress": "02:00:00:fb:00:0a",
+            "MACOnly": false,
+            "NetworkID": "lab-b-ext",
+            "NodeName": "evpn-lab-b-ovn-a",
+            "RouteDistinguisher": "198.18.10.2:1000",
+            "RouteTargets": [
+              "64512:1000"
+            ],
+            "VNI": 1000
+          },
+          {
+            "Advertise": true,
+            "Chassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+            "EndpointID": "lab-b-survivor-endpoint-a",
+            "IPAddresses": [
+              "10.200.1.11"
+            ],
+            "Incarnation": "attachment-generation:1",
+            "LocalVTEP": "198.18.10.2",
+            "MACAddress": "02:00:00:fb:00:0b",
+            "MACOnly": false,
+            "NetworkID": "lab-b-ext",
+            "NodeName": "evpn-lab-b-ovn-a",
+            "RouteDistinguisher": "198.18.10.2:1000",
+            "RouteTargets": [
+              "64512:1000"
+            ],
+            "VNI": 1000
+          }
+        ],
+        "DryRun": false,
+        "OwnershipUnverified": false,
+        "RecoveryState": "RUNNING"
+      },
+      "SpeakerProcess": {
+        "BootID": "aca0bb93-fe1b-41b9-ab55-6ddf8043d26f",
+        "Executable": "/opt/lab-a/bin/gobgpd",
+        "ExecutableSHA256": "ab1e08fc2ad787eeb5f6f98d42a7a4aca5c7be17ebf9359fb5fc36594b8dd35c",
+        "PID": 443,
+        "PIDNamespace": "pid:[4026532334]",
+        "StartTicks": "35572243",
+        "UID": 0,
+        "Workload": {
+          "ConfigDigest": "",
+          "ConfigUID": "",
+          "ContainerID": "",
+          "DaemonSetUID": "",
+          "ImageDigest": "",
+          "NodeUID": "",
+          "PodUID": ""
+        },
+        "standalone": {
+          "argumentsSHA256": "0af4f7acc5997d0e8e02b2163c920c03b8ddaa6bf900ddb144323767dbd60c98",
+          "asn": 64512,
+          "cgroupPath": "/system.slice/docker-a16445ff1503dbf3ba8ed21525133105ff9d83320282904f979f1b550ca79480.scope",
+          "executablePath": "/opt/lab-a/bin/gobgpd",
+          "executableSHA256": "ab1e08fc2ad787eeb5f6f98d42a7a4aca5c7be17ebf9359fb5fc36594b8dd35c",
+          "goBGPConfigSHA256": "5f880b74473cad9fe9e2aa7a159c6933e3d11bd4b71ceb51a401da3b51f4e358",
+          "installationUID": "ace7d577-91fd-5c39-85ea-8a08ffcf9434",
+          "nodeUID": "ef8d4067-22de-5b6a-ae69-a090aa2651f6",
+          "rootDevice": 49,
+          "rootInode": 3670989,
+          "rootMountNamespace": "mnt:[4026532331]",
+          "routerID": "198.18.10.2",
+          "serviceUID": "dbf639e5-5c04-57bd-b184-2c870b124787"
+        }
+      },
+      "Time": "2026-12-12T16:58:38.66590409Z"
+    },
+    "pid": "2162",
+    "startTime": "35614704"
+  },
+  "runtimeAttestationAfter": {
+    "binaryPath": "/usr/local/bin/evpn_node_agent",
+    "peerPIDFDProbe": {
+      "descriptor": "anon_inode:[pidfd]",
+      "level": 1,
+      "operation": "getsockopt(SOL_SOCKET, SO_PEERPIDFD)",
+      "option": 77,
+      "peerPidFD": 5,
+      "socket": "AF_UNIX/SOCK_STREAM"
+    },
+    "peerPIDFDReady": true,
+    "processPID": "2162",
+    "processStartTime": "35614704",
+    "runtimeInstallationUID": "ace7d577-91fd-5c39-85ea-8a08ffcf9434",
+    "runtimeLocalChassis": "57ce3bcc-5d69-4fac-9a1f-31547d6b26dd",
+    "runtimeNetworkID": "lab-b-ext",
+    "runtimeNodeUID": "ef8d4067-22de-5b6a-ae69-a090aa2651f6"
+  }
+}

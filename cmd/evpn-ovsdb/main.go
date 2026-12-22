@@ -141,7 +141,7 @@ func run(
 	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	log.Printf("connecting OVN NBDB endpoint=%s", config.OVNNBEndpoint)
-	nbModel, err := nbdb.FullDatabaseModel()
+	nbModel, err := nbdb.RuntimeDatabaseModel()
 	if err != nil {
 		return fmt.Errorf("build OVN NBDB model: %w", err)
 	}

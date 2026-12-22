@@ -1,0 +1,45 @@
+@startdot
+digraph SingleVTEP {
+  graph [rankdir=LR, bgcolor="white", pad="0.18", nodesep="0.90",
+         ranksep="0.55", splines=polyline, fontname="DejaVu Sans",
+         compound=true, labelloc=b, fontsize=11, fontcolor="#475569",
+         label="Blue dashed: BGP EVPN control plane   |   Green solid: external VXLAN workload forwarding\nGray solid: native OVN/OVS workload forwarding (incl. Geneve)   |   Gray dotted/dashed: OVN state and orchestration"];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans",
+        fontsize=12, color="#94A3B8", fontcolor="#17263C", fillcolor="white",
+        margin="0.13,0.10"];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowsize=0.65];
+
+  subgraph cluster_ovn {
+    label="OVN domain"; labelloc=t; fontsize=14; fontcolor="#1E3A5F";
+    style="rounded,filled"; color="#A9C6E5"; fillcolor="#F3F8FF"; margin=20;
+    db [shape=cylinder, label="OVN NBDB / SBDB", fillcolor="#FFF7E7", color="#D99A22"];
+    subgraph cluster_a {
+      label="Participating chassis"; fontsize=12; color="#B9C9DA"; fillcolor="white";
+      style="rounded,filled";
+      workload [label="Local\nworkload"];
+      vtep [label="OVN/OVS\nVXLAN VTEP"];
+      agent [label="Node-Agent"];
+      speaker [label="GoBGP\nspeaker"];
+      {rank=same; vtep; speaker;}
+      workload -> vtep [dir=both, color="#64748B"];
+      agent -> speaker [dir=both, color="#2563EB", style=dashed, fontcolor="#1D4ED8", label="Type-2 RIB"];
+    }
+    db -> agent [color="#94A3B8", style=dotted, fontcolor="#64748B", label="OVN state"];
+  }
+
+  subgraph cluster_external {
+    label="External EVPN domain"; labelloc=t; fontsize=14; fontcolor="#1E3A5F";
+    style="rounded,filled"; color="#A9C6E5"; fillcolor="#F3F8FF";
+    peer [label="External BGP\nspeaker"];
+    external_vtep [label="External\nVTEP"];
+    remote [label="External\nworkloads"];
+    {rank=same; external_vtep; peer;}
+    external_vtep -> remote [dir=both, color="#64748B"];
+  }
+
+  speaker -> peer [dir=both, style=dashed, color="#2563EB", fontcolor="#1D4ED8",
+                   label="BGP EVPN Type-2"];
+  vtep -> external_vtep [dir=both, color="#15803D", fontcolor="#15803D",
+                         penwidth=2, label="VXLAN"];
+}
+@enddot

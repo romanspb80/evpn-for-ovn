@@ -255,7 +255,7 @@ func runEndpointExporter(
 		if err == nil && opts.InventoryGate != nil {
 			err = opts.InventoryGate(stepCtx, cfg)
 		}
-		if err != nil && opts.InventoryGate != nil && !inventoryObservationCanceled(err) {
+		if err != nil && opts.InventoryGate != nil && !inventoryObservationPreservesOwnership(err) {
 			if opts.InventoryRecovery != nil {
 				err = errors.Join(err, opts.InventoryRecovery.RecordFailure(err, exporterRecovery))
 			}

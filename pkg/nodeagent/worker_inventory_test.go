@@ -167,6 +167,24 @@ func TestInventoryGateBlocksExporterCycle(t *testing.T) {
 	}
 }
 
+func TestInventoryAPIOutageBlocksExporterWithoutEnteringWithdrawal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "export.json")
+	if err := os.WriteFile(path, []byte(`{"Enabled":false}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	failure := &inventoryFailure{Cause: "inventory-api-unavailable", Err: context.DeadlineExceeded}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var observed ExportStatus
+	err := NewCNIServer(nil).RunEndpointExporter(ctx, RuntimeOptions{Mode: RuntimeModeRealOVNOVS, NetworkBackend: "linux-veth"},
+		ExportRuntimeOptions{ConfigPath: path, SBEndpoint: "unused", Interval: time.Second, Timeout: time.Second,
+			InventoryGate: func(context.Context, evpn.ExporterConfig) error { return failure }},
+		func(s ExportStatus) { observed = s; cancel() })
+	if err != nil || !observed.Result.OwnershipUnverified || observed.Error != failure.Error() {
+		t.Fatalf("API outage did not freeze the exporter observation: %+v %v", observed, err)
+	}
+}
+
 func TestInventoryGateDurableAcceptanceAndRestart(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("inventory ownership journal requires root")

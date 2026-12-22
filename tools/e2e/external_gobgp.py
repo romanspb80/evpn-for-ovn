@@ -1,4 +1,9 @@
-"""Three-domain extension using the existing fixture and owned core primitives."""
+"""Historical external GoBGP fixture, using the existing owned core primitives.
+
+Remote2 (R2 in node/route identifiers) is the external GoBGP/Linux peer;
+D1/D2/D3 denote its export/import/forwarding cases, not V2 profile IDs.
+See docs/testing/terminology.md for preserved original evidence keys.
+"""
 
 import hashlib
 import json

@@ -19,7 +19,8 @@ import (
 )
 
 // SpeakerReadiness validates the concrete GoBGP speaker against the configured
-// ASN, router ID and enabled EVPN address family.
+// ASN, router ID and positive EVPN family/table availability. This is not
+// evidence of per-peer EVPN configuration or negotiated capability.
 type SpeakerReadiness struct {
 	Client   api.GoBgpServiceClient
 	ASN      uint32
@@ -62,12 +63,31 @@ func (s SpeakerReadiness) Check(ctx context.Context) error {
 	if g == nil || s.ASN == 0 || g.Asn != s.ASN || g.RouterId != s.RouterID {
 		return fmt.Errorf("speaker not ready: expected ASN=%d routerID=%s, got %v", s.ASN, s.RouterID, g)
 	}
+	if len(g.Families) == 0 {
+		// GoBGP GetBgp does not populate Global.Families. An empty list is
+		// therefore not evidence either way: positively probe the global EVPN
+		// table. GoBGP v4.12.0 initializes local RIBs independently of the
+		// startup Global.Families list; this probe confirms table availability,
+		// not the configured or negotiated families of any peer.
+		return s.probeEVPNFamily(ctx)
+	}
 	for _, family := range g.Families {
 		if family == uint32(oc.AFI_SAFI_TYPE_L2VPN_EVPN.ToInt()) {
 			return nil
 		}
 	}
 	return fmt.Errorf("speaker not ready: EVPN family missing")
+}
+
+func (s SpeakerReadiness) probeEVPNFamily(ctx context.Context) error {
+	_, err := s.Client.GetTable(ctx, &api.GetTableRequest{
+		TableType: api.TableType_TABLE_TYPE_GLOBAL,
+		Family:    &api.Family{Afi: api.Family_AFI_L2VPN, Safi: api.Family_SAFI_EVPN},
+	})
+	if err != nil {
+		return fmt.Errorf("speaker GetTable: EVPN family not confirmed: %w", err)
+	}
+	return nil
 }
 
 // GoBGPType2Adapter must be pinned to one speaker, not a load-balanced service.

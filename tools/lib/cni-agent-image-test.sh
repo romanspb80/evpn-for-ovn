@@ -62,6 +62,10 @@ test_image_record_created() {
   metadata="$(test_image_inspect "$1")" || return 1
   identity="$(test_image_identity <<<"${metadata}")" || return 1
   id="${identity%% *}"
+  if [[ $# == 2 && "${id}" != "$2" ]]; then
+    echo "created image tag no longer matches the builder identity: $1" >&2
+    return 1
+  fi
   TEST_IMAGE_TAG_ID["$1"]="${id}"
   if grep -Fxq "${id}" <<<"${TEST_IMAGE_IDS_BEFORE}"; then
     TEST_IMAGE_TAG_OWNER["$1"]=tag
@@ -92,6 +96,16 @@ test_image_cleanup_one() {
   local ref="$1" owner="${TEST_IMAGE_TAG_OWNER[$1]:-unknown}" metadata identity rc other
   case "${owner}" in
     external|removed) return 0 ;;
+    pending)
+      if metadata="$(test_image_inspect "${ref}")"; then
+        echo "image cleanup requires ownership review: ${ref} (${owner})" >&2
+        return 1
+      else
+        rc=$?
+        [[ "${rc}" == 1 ]] || return "${rc}"
+        TEST_IMAGE_TAG_OWNER["${ref}"]=removed
+        return 0
+      fi ;;
     tag|image) ;;
     *) echo "image cleanup requires ownership review: ${ref} (${owner})" >&2; return 1 ;;
   esac

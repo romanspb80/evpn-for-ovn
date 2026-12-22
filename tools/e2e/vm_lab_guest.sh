@@ -38,10 +38,18 @@ mounts="$(findmnt -rn -o FSTYPE)"
 if grep -qxE '9p|virtiofs' <<<"$mounts"; then
     echo "Guest has a host-shared filesystem" >&2; false
 fi
-[[ "$(docker image inspect evpn4ovn/ovn-ovs:kind-26.09 --format '{{.Id}}')" == \
-  "sha256:c593278d6b9fffcd51a7b355bd80efca291eda4bc7848c3dd838078ef5109505" ]] || {
+source "$HOME/evpn-for-ovn/tools/lib/ovn-image-selection.sh"
+select_ovn_image
+[[ "$(docker image inspect "$OVN_IMAGE" --format '{{.Id}}')" == "$OVN_ID" ]] || {
     echo "OVN image identity mismatch" >&2; false;
 }
+if [[ -n "${EVPN_OVN_RECEIPT_SHA256:-}" ]]; then
+    [[ "$EVPN_OVN_RECEIPT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+    receipt="$HOME/evpn-ovn-image-provenance.json"
+    [[ -f "$receipt" && ! -L "$receipt" ]]
+    printf '%s  %s\n' "$EVPN_OVN_RECEIPT_SHA256" "$receipt" | sha256sum -c
+    cp "$receipt" "$result/ovn-image-provenance.json"
+fi
 sudo modprobe openvswitch
 if [[ "$scenario" == continuity || "$scenario" == both ||
       "$scenario" == operator-inventory-type2-two-worker ]]; then
@@ -57,26 +65,66 @@ if [[ "$scenario" == operator-inventory-type2-two-worker ]]; then
     [[ -n "${EVPN_SOURCE_ARCHIVE_COMMAND:-}" ]]
     python3 - "$HOME/evpn-for-ovn-source.tar" \
         "$HOME/evpn-for-ovn-source-provenance.json" \
-        "$HOME/evpn-for-ovn" "$EVPN_SOURCE_COMMIT" \
+        "$HOME/evpn-for-ovn" "$result/source-provenance.json" "$EVPN_SOURCE_COMMIT" \
         "$EVPN_SOURCE_ARCHIVE_SHA256" "$EVPN_SOURCE_ARCHIVE_FORMAT" \
         "$EVPN_SOURCE_ARCHIVE_COMMAND" <<'PY'
-import hashlib,json,pathlib,re,stat,sys,tarfile
-archive_path,receipt_path,source_path=map(pathlib.Path,sys.argv[1:4])
-commit,digest,archive_format,command=sys.argv[4:]
+import hashlib,json,pathlib,re,sys,tarfile
+archive_path,receipt_path,source_path,output_path=map(pathlib.Path,sys.argv[1:5])
+commit,digest,archive_format,command=sys.argv[5:]
 if any(path.is_symlink() or not path.is_file() for path in (archive_path,receipt_path)):
     raise SystemExit("source archive or provenance receipt is missing/unsafe")
 receipt=json.loads(receipt_path.read_text())
-expected={"commit":commit,"archiveSHA256":digest,"archiveFormat":archive_format,
-          "archiveCommand":command}
-if receipt != expected or not re.fullmatch(r"[0-9a-f]{40}",commit) or \
+if output_path.exists() or output_path.is_symlink():
+    raise SystemExit("source provenance output path must not pre-exist")
+if not re.fullmatch(r"[0-9a-f]{40}",commit) or \
    not re.fullmatch(r"[0-9a-f]{64}",digest) or archive_format != "tar" or \
-   command != f"git archive --format=tar {commit}":
-    raise SystemExit("source provenance does not match the recorded committed archive")
+   not command:
+    raise SystemExit("recorded source provenance inputs are invalid")
 with archive_path.open("rb") as stream:
     if hashlib.file_digest(stream,"sha256").hexdigest()!=digest:
         raise SystemExit("uploaded source archive SHA256 mismatch")
 if source_path.is_symlink() or not source_path.is_dir():
     raise SystemExit("extracted source directory is missing/unsafe")
+expected={"commit":commit,"archiveSHA256":digest,"archiveFormat":archive_format,
+          "archiveCommand":command}
+source_provenance=None
+if receipt == expected:
+    if command != f"git archive --format=tar {commit}":
+        raise SystemExit("committed archive provenance must record the exact git archive command")
+    if commit == digest[:40]:
+        raise SystemExit(
+            "committed archive provenance cannot reuse an archive SHA-256 prefix as commit; "
+            "use engineering-source-snapshot-v1 provenance")
+    source_provenance={"kind":"committed-source-archive-v1", **expected}
+else:
+    if not isinstance(receipt,dict) or receipt.get("kind") != "engineering-source-snapshot-v1":
+        raise SystemExit("source provenance does not match committed or engineering snapshot formats")
+    base_commit=receipt.get("baseCommit")
+    snapshot_identity=receipt.get("snapshotIdentity")
+    archive_command=receipt.get("archiveCommand")
+    if not isinstance(base_commit,str) or not re.fullmatch(r"[0-9a-f]{40}",base_commit):
+        raise SystemExit("engineering snapshot provenance has invalid baseCommit")
+    if base_commit != commit:
+        raise SystemExit("engineering snapshot baseCommit does not match EVPN_SOURCE_COMMIT")
+    if not isinstance(snapshot_identity,str) or not re.fullmatch(r"[0-9a-f]{12,64}",snapshot_identity):
+        raise SystemExit("engineering snapshot provenance has invalid snapshotIdentity")
+    if snapshot_identity == base_commit:
+        raise SystemExit("engineering snapshot snapshotIdentity must differ from baseCommit")
+    if receipt.get("archiveSHA256") != digest:
+        raise SystemExit("engineering snapshot archiveSHA256 does not match EVPN_SOURCE_ARCHIVE_SHA256")
+    if receipt.get("archiveFormat") != "tar":
+        raise SystemExit("engineering snapshot archiveFormat must be tar")
+    if not isinstance(archive_command,str) or not archive_command.strip():
+        raise SystemExit("engineering snapshot archiveCommand must be non-empty")
+    source_provenance={
+        "kind":"engineering-source-snapshot-v1",
+        "commit":base_commit,
+        "baseCommit":base_commit,
+        "snapshotIdentity":snapshot_identity,
+        "archiveSHA256":digest,
+        "archiveFormat":"tar",
+        "archiveCommand":archive_command,
+    }
 expected_paths=set()
 with tarfile.open(archive_path,"r:") as archive:
     members=archive.getmembers()
@@ -84,9 +132,9 @@ with tarfile.open(archive_path,"r:") as archive:
         path=pathlib.PurePosixPath(member.name)
         if path.is_absolute() or ".." in path.parts or not (member.isfile() or member.isdir()):
             raise SystemExit(f"unsafe source archive entry: {member.name}")
-        normalized=path.as_posix().rstrip("/")
-        if normalized:
-            expected_paths.add(normalized)
+        entry=path.as_posix().rstrip("/")
+        if entry:
+            expected_paths.add(entry)
         for parent in path.parents:
             if parent.as_posix() != ".":
                 expected_paths.add(parent.as_posix())
@@ -106,17 +154,7 @@ with tarfile.open(archive_path,"r:") as archive:
             if hashlib.file_digest(expected_stream,"sha256").digest()!= \
                hashlib.file_digest(actual_stream,"sha256").digest():
                 raise SystemExit(f"extracted source content differs: {member.name}")
-PY
-    python3 - "$result/source-provenance.json" "$EVPN_SOURCE_COMMIT" \
-        "$EVPN_SOURCE_ARCHIVE_SHA256" "$EVPN_SOURCE_ARCHIVE_FORMAT" \
-        "$EVPN_SOURCE_ARCHIVE_COMMAND" <<'PY'
-import json,sys
-json.dump({
-    "commit": sys.argv[2],
-    "archiveSHA256": sys.argv[3],
-    "archiveFormat": sys.argv[4],
-    "archiveCommand": sys.argv[5],
-}, open(sys.argv[1], "w"), separators=(",", ":"))
+output_path.write_text(json.dumps(source_provenance, separators=(",", ":")))
 PY
     [[ "$(uname -r)" == "6.8.0-149-generic" ]]
     dpkg-query -W -f='${Package} ${Version}\n' \

@@ -4,13 +4,13 @@ This directory contains an experimental two-worker configuration template and
 validation procedure. It is not a verified deployment profile or a production
 installation recipe. Do not apply files containing placeholders.
 
-The intended topology uses one shared OVN NB/SB domain, independent node-local
+The intended topology uses an OVN domain with common NB/SB, independent node-local
 GoBGP speakers and Node-Agents, and an external FRR peer. OVN/OVS forwards
-workload traffic. Shared-domain Geneve traffic is distinct from external
+workload traffic. Native OVN Geneve traffic is distinct from external
 EVPN/VXLAN traffic. BGP route presence alone is not forwarding evidence.
 
 The template is not a complete installer or a generalized multi-worker
-recovery guarantee. See the [release scope](../../../../docs/release/v0.1.0.md) and
+recovery guarantee. See the [release scope](../../../../docs/release/publication-readiness.md) and
 [validation procedure](VALIDATION.md).
 
 Before considering this template in an authorized disposable environment:

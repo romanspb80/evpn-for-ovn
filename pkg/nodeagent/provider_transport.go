@@ -20,13 +20,26 @@ type attestedReadiness struct {
 	continuity *unixSpeakerContinuity
 }
 
+func speakerRPCUnavailable(err error) bool {
+	for err != nil {
+		if rpc, ok := err.(interface{ GRPCStatus() *status.Status }); ok {
+			s := rpc.GRPCStatus()
+			// Pinned GoBGP reports orderly shutdown as Unknown, not Unavailable.
+			return s != nil && (s.Code() == codes.DeadlineExceeded || s.Code() == codes.Unavailable ||
+				(s.Code() == codes.Unknown && s.Message() == "server stopped"))
+		}
+		err = errors.Unwrap(err)
+	}
+	return false
+}
+
 func (g attestedReadiness) Check(ctx context.Context) error {
 	// The first RPC causes the actual transport dial and peer binding.
 	if err := g.readiness.Check(ctx); err != nil {
 		if errors.Is(ctx.Err(), context.Canceled) && status.Code(err) == codes.Canceled {
 			return &inventoryFailure{Cause: "observation-canceled", Err: err}
 		}
-		if status.Code(err) == codes.DeadlineExceeded || status.Code(err) == codes.Unavailable {
+		if speakerRPCUnavailable(err) {
 			// A transport status is not identity evidence. Re-attest the
 			// actual bound peer independently of the expired RPC deadline.
 			proofCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -41,7 +54,8 @@ func (g attestedReadiness) Check(ctx context.Context) error {
 				g.continuity.mu.Lock()
 				bound, dialErr := g.continuity.bound, g.continuity.dialFailure
 				g.continuity.mu.Unlock()
-				if !bound && errors.As(dialErr, &classified) && !classified.Security {
+				if !bound && status.Code(err) != codes.Unknown &&
+					errors.As(dialErr, &classified) && !classified.Security {
 					return &inventoryFailure{Cause: classified.Cause, Err: errors.Join(err, proofErr, dialErr)}
 				}
 				return errors.Join(err, fmt.Errorf("speaker continuity after failed RPC: %w", proofErr))

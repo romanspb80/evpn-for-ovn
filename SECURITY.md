@@ -45,8 +45,9 @@ secure profile and must not be enabled for release or operational use.
 ## Configuration and evidence handling
 
 Keep kubeconfigs, credentials, private keys, certificates, environment files,
-raw logs, packet captures and acceptance bundles out of source control and
-public artifacts. Generate fresh lab credentials locally; never reuse lab CA
+raw logs, real packet captures and private acceptance bundles out of source
+control and public artifacts. Deliberately generated, reviewed synthetic test
+fixtures are distinct from raw live evidence. Generate fresh lab credentials locally; never reuse lab CA
 material. Captures and diagnostics can expose workload addresses and identities.
 
 Use the run-owned cleanup procedure in the [Containerlab guide](deploy/containerlab/README.md).

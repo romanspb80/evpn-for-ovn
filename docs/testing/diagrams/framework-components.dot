@@ -1,0 +1,32 @@
+digraph framework {
+  graph [bgcolor="#ffffff", rankdir=TB, pad=0.25, nodesep=0.33, ranksep=0.48,
+         label="Test Suite V2 component dependency direction", labelloc=t, fontname="DejaVu Sans", fontsize=18, fontcolor="#172b42"];
+  node [shape=box, style="rounded,filled", fillcolor="#f0f5fa", color="#647e95", fontcolor="#172b42", fontname="DejaVu Sans", fontsize=11, margin="0.15,0.12"];
+  edge [color="#49687f", arrowsize=0.8];
+  Owner [label="Owner: source pins, VM trust\nand authorization"];
+  CLI [label="run.py"];
+  Standalone [label="Standalone phase entrypoints"];
+  Kubernetes [label="Guarded Kubernetes qualification"];
+  Guards [label="Infrastructure and runtime guards"];
+  Workflow [label="Common execution workflow"];
+  Runner [label="SuiteRunner"];
+  Catalog [label="Contract catalog and\nprofile applicability"];
+  Cases [label="Reusable case handlers"];
+  Expectations [label="Profile expectations"];
+  Adapters [label="Profile runtime adapters"];
+  Runtime [label="Owned OVN / OVS / GoBGP / FRR resources"];
+  Evidence [label="Persisted observations and raw evidence"];
+  Replay [label="Semantic validators and cleanup acceptance"];
+  Owner -> CLI;
+  CLI -> {Standalone Kubernetes};
+  Standalone -> {Guards Workflow};
+  Kubernetes -> {Guards Workflow};
+  Workflow -> Runner;
+  Catalog -> Runner;
+  Runner -> Cases;
+  Expectations -> Cases;
+  Cases -> {Adapters Evidence};
+  Adapters -> Runtime;
+  Evidence -> Replay;
+  Owner -> Replay;
+}

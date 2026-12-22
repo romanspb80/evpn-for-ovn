@@ -30,5 +30,4 @@ are not a claim of generalized mobility or Operator inventory recovery.
 The historical result supports only the listed shared-control-plane scenario.
 It does not prove separate NB/SB domains, arbitrary vendor interoperability,
 an exact final release inventory, or the release baseline's full acceptance.
-See [release acceptance evolution](release-evidence.md) and the
-[independent-domain roadmap](../../roadmap/README.md#independent-ovn-domain-interconnection-planned).
+See [release acceptance evolution](release-evidence.md).

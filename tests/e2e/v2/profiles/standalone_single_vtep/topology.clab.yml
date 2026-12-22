@@ -1,0 +1,56 @@
+name: evpn-standalone-single-vtep
+
+mgmt:
+  network: evpn-standalone-single-vtep-mgmt
+  ipv4-subnet: 172.30.245.0/24
+
+topology:
+  nodes:
+    ovn:
+      kind: linux
+      image-pull-policy: Never
+      image: evpn4ovn/ovn-ovs:kind-26.09
+      cmd: /usr/local/bin/start-ovn-ovs.sh
+      privileged: false
+      certificate:
+        issue: true
+      cgroupns-mode: host
+      sysctls:
+        net.ipv4.ip_forward: "0"
+      env:
+        OVN_EVPN_LOCAL_IP: 198.18.10.2
+        EVPN_OVN_IMAGE: evpn4ovn/ovn-ovs:kind-26.09
+      binds:
+        - ../../infrastructure/standalone_configs:/opt/evpn-e2e/configs:ro
+        - /lib/modules:/lib/modules:ro
+        - /usr/src:/usr/src:ro
+        # Node-Agent artifact mount (must be provided by external provisioner)
+        # - ${EVPN_NODE_AGENT_PATH}:/usr/local/bin/evpn_node_agent:ro
+      cap-add:
+        - NET_ADMIN
+        - SYS_ADMIN
+        - SYS_NICE
+        - SYS_MODULE
+      security-opts:
+        - apparmor=unconfined
+    external:
+      kind: linux
+      image-pull-policy: Never
+      image: quay.io/frrouting/frr:10.7.1@sha256:e995beaa50fdc9edb35eadcfefa29b7f062cc06f2b812613789b68fa541554d2
+      cmd: sh -c "/opt/evpn-e2e/bin/frr-startup.sh"
+      privileged: false
+      certificate:
+        issue: true
+      binds:
+        - ../../infrastructure/standalone_configs/frr.conf:/etc/frr/frr.conf:ro
+        - ../../infrastructure/standalone_configs/vtysh.conf:/etc/frr/vtysh.conf:ro
+        - ../../infrastructure/standalone_configs/frr.daemons:/etc/frr/daemons:ro
+        - ../../infrastructure/standalone_configs/frr-startup.sh:/opt/evpn-e2e/bin/frr-startup.sh:ro
+      cap-add:
+        - NET_ADMIN
+        - SYS_ADMIN
+      security-opts:
+        - apparmor=unconfined
+
+  links:
+    - endpoints: ["ovn:eth1", "external:eth1"]

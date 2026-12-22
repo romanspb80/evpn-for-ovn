@@ -48,7 +48,7 @@ digraph NetlinkType2 {
     label="LINUX INTEGRATION STATE - NOT THE WORKLOAD FORWARDING PATH";
     fontname="DejaVu Sans"; fontsize=12; fontcolor="#5F7187";
     style="rounded,filled"; color="#DCE5EF"; fillcolor="#F8FAFD"; margin=14;
-    remote [label="Remote state on mapped Linux devices\nVXLAN FDB: MAC -> remote VTEP\nBridge ARP/ND neighbor: IP -> MAC\nOwned entries marked EXT_LEARNED"];
+    remote [label="Remote state on mapped Linux devices\nVXLAN FDB: MAC -> remote VTEP\nBridge IPv4 neighbor: IP -> MAC\nOwned entries marked EXT_LEARNED"];
     local [label="Local state written by ovn-controller\nAdvertise dummy-port FDB: local MAC\nBridge ARP/ND neighbors: local IP -> MAC\nNOARP; non-external local entries"];
     {rank=same; remote; local;}
     remote -> local [style=invis, weight=10];
@@ -71,7 +71,7 @@ digraph NetlinkType2 {
   ovn_state -> peer_vtep [style=invis, weight=1];
   ovs -> peer_vtep [dir=both, label="VXLAN packets (VTEP <-> VTEP)", color="#34846A", penwidth=2];
 
-  legend [shape=plain, label="Blue: remote import/control   Amber: local export/control   Green: packets\nImplemented native Linux export is distinct from cni/framework/standalone OVN observers.\nHistorical bounded tests are not live acceptance of the current dependency-upgraded tree."];
+  legend [shape=plain, label="Blue: remote import/control   Amber: local export/control   Green: packets\nImplemented native Linux export is distinct from cni/framework/standalone OVN observers.\nEarlier bounded tests are not live acceptance of the current dependency-upgraded tree."];
   {rank=sink; legend;}
   ovs -> legend [style=invis];
   peer_vtep -> legend [style=invis];

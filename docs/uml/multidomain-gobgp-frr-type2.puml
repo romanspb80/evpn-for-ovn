@@ -1,7 +1,7 @@
 @startuml
-title Historical, not v0.1.0 acceptance | GoBGP / FRR Type-2, one OVN chassis
+title Recorded fixture, not v0.1.0 acceptance | GoBGP / FRR Type-2, one OVN chassis
 top to bottom direction
-skinparam backgroundColor #FCFCFD
+skinparam backgroundColor #FFFFFF
 skinparam defaultFontName DejaVu Sans
 skinparam defaultFontSize 14
 skinparam shadowing false

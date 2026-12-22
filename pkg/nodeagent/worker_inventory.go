@@ -19,6 +19,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	utilnet "k8s.io/apimachinery/pkg/util/net"
 	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
 )
@@ -177,6 +178,24 @@ func (g *InventoryGate) check(ctx context.Context, expectedExport *evpn.Exporter
 	return g.checkLocked(ctx, expectedExport, expectedImport)
 }
 
+func inventoryAPIUnavailable(err error) bool {
+	return apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) ||
+		apierrors.IsServiceUnavailable(err) || apierrors.IsTooManyRequests(err) ||
+		errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		utilnet.IsConnectionRefused(err) || utilnet.IsConnectionReset(err) || utilnet.IsHTTP2ConnectionLost(err)
+}
+
+func inventoryClientRateDeadline(ctx context.Context, err error) bool {
+	if _, ok := ctx.Deadline(); !ok || err == nil {
+		return false
+	}
+	const cause = "rate: Wait(n=1) would exceed context deadline"
+	inner := errors.Unwrap(err)
+	return inner != nil && errors.Unwrap(inner) == nil &&
+		err.Error() == "client rate limiter Wait returned an error: "+cause && inner.Error() == cause
+}
+
 func (g *InventoryGate) checkLocked(ctx context.Context, expectedExport *evpn.ExporterConfig, expectedImport *RemoteRuntimeConfig) (result error) {
 	if g.blocked != nil {
 		return g.blocked
@@ -193,7 +212,7 @@ func (g *InventoryGate) checkLocked(ctx context.Context, expectedExport *evpn.Ex
 				}
 			}
 			cause, security := inventoryFailureClass(result)
-			if cause == "observation-canceled" && !security {
+			if inventoryObservationPreservesOwnership(result) {
 				return
 			}
 			if err := g.fence.Deny(cause, security, result.Error()); err != nil {
@@ -204,7 +223,7 @@ func (g *InventoryGate) checkLocked(ctx context.Context, expectedExport *evpn.Ex
 	}()
 	cm, err := g.source.ConfigMaps(g.options.Namespace).Get(ctx, inventoryConfigMap, metav1.GetOptions{})
 	if err != nil {
-		if apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
+		if inventoryAPIUnavailable(err) || inventoryClientRateDeadline(ctx, err) {
 			return &inventoryFailure{Cause: "inventory-api-unavailable", Err: err}
 		}
 		return fmt.Errorf("inventory publication unavailable: %w", err)
@@ -217,7 +236,7 @@ func (g *InventoryGate) checkLocked(ctx context.Context, expectedExport *evpn.Ex
 	stage = "node-authority"
 	node, err := g.source.Nodes().Get(ctx, g.nodeName, metav1.GetOptions{})
 	if err != nil {
-		if apierrors.IsTimeout(err) || apierrors.IsServerTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
+		if inventoryAPIUnavailable(err) || inventoryClientRateDeadline(ctx, err) {
 			return &inventoryFailure{Cause: "inventory-api-unavailable", Err: err}
 		}
 		return fmt.Errorf("inventory Node lookup: %w", err)

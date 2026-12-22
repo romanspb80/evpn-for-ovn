@@ -13,6 +13,8 @@ import re
 import signal
 import subprocess
 import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ovn_image
 
 ROOT = Path(__file__).resolve().parents[2]
 FRR_IMAGE = "quay.io/frrouting/frr:10.7.1@sha256:e995beaa50fdc9edb35eadcfefa29b7f062cc06f2b812613789b68fa541554d2"
@@ -138,6 +140,17 @@ def inventory(state):
     return result
 
 
+def verify_remote2_image(directory, state):
+    if not state.get("remote2"):
+        return
+    expected = state["remote2_image"]
+    actual = inspect("container", state["remote2"])
+    write(Path(directory) / "remote2-image-identity.json",
+          {"expected": expected, "container": actual})
+    if not actual or actual.get("Image") != expected["id"]:
+        raise LabError("Remote2 runtime image differs from the reserved source image ID")
+
+
 def verify_owned(state):
     current = inventory(state)
     recorded = state["resources"]
@@ -237,8 +250,9 @@ def init(directory, profile, cluster, network, frr=None, fixture=None):
         containers.append(frr)
     if profile == "geneve-full":
         remote2 = cluster + "-remote2"
+        remote2_reference, remote2_id = ovn_image.selection()
         nodes[remote2] = {
-            "kind": "linux", "image": "evpn4ovn/ovn-ovs:kind-26.09",
+            "kind": "linux", "image": remote2_reference,
             "entrypoint": "/bin/sleep", "cmd": "infinity", "mgmt-ipv4": "198.18.10.5",
             "cgroupns-mode": "host",
             "sysctls": {"net.ipv4.ip_forward": "0"},
@@ -291,6 +305,7 @@ def init(directory, profile, cluster, network, frr=None, fixture=None):
         state["resources"]["geneve_network"] = None
     if profile == "geneve-full":
         state["remote2"] = remote2
+        state["remote2_image"] = {"reference": remote2_reference, "id": remote2_id}
         state["remote2_network"] = network + "-remote2"
         state["resources"]["remote2_network"] = None
     write(directory / "lab.json", state)
@@ -395,6 +410,7 @@ def up(directory):
     for name in state["containers"]:
         if inspect("container", name).get("State", {}).get("Running") is not True:
             raise LabError(f"Containerlab node is not running: {name}")
+    verify_remote2_image(directory, state)
     if state["cluster"]:
         # Privileged Containerlab's native kind provider writes a root-owned
         # kubeconfig. Export through kind as the invoking user without sudo.
@@ -493,6 +509,9 @@ def down(directory):
         (directory / "containerlab-destroy.log").write_text(result.stdout + result.stderr)
         if result.returncode:
             raise LabError(f"Containerlab destroy failed: {result.stderr}")
+    current = verify_owned(state)
+    if not current["containers"] and current["network"]:
+        command(["docker", "network", "rm", current["network"]])
     if inventory(state)["containers"] or inventory(state)["network"]:
         raise LabError("owned resources remain after Containerlab teardown")
     if state.get("geneve_network"):

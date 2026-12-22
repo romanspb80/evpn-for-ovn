@@ -57,6 +57,30 @@ func inventoryObservationCanceled(err error) bool {
 	return !security && cause == "observation-canceled"
 }
 
+// An unavailable observation blocks mutation without authorizing retirement.
+// Every joined cause must qualify; a concurrent identity fault still fences.
+func inventoryObservationPreservesOwnership(err error) bool {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		children := joined.Unwrap()
+		if len(children) == 0 {
+			return false
+		}
+		for _, child := range children {
+			if !inventoryObservationPreservesOwnership(child) {
+				return false
+			}
+		}
+		return true
+	}
+	if failure, ok := err.(*inventoryFailure); ok {
+		return !failure.Security && (failure.Cause == "observation-canceled" || failure.Cause == "inventory-api-unavailable")
+	}
+	if inner := errors.Unwrap(err); inner != nil {
+		return inventoryObservationPreservesOwnership(inner)
+	}
+	return false
+}
+
 func loadInventoryRecoveryRequest(path string) (*workerinventory.RecoveryRequest, error) {
 	f, err := openAdministratorFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -226,7 +250,7 @@ func (g *InventoryGate) RecordFailure(failure error, recovery *evpn.ExportRecove
 	if g.blocked != nil {
 		return g.blocked
 	}
-	if inventoryObservationCanceled(failure) {
+	if inventoryObservationPreservesOwnership(failure) {
 		return nil
 	}
 	cause, security := inventoryFailureClass(failure)

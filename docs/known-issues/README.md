@@ -6,8 +6,8 @@ not an upstream issue tracker or a promise of production support.
 Use [engineering findings](engineering-findings.md) for verified compatibility
 boundaries and unresolved local investigations, and
 [Upstream Contributions](../project/upstream-contributions.md)
-for accepted project-author work. Historical evidence has a separate
-[validation-history archive](../internal/validation-history/README.md).
+for accepted project-author work. Recorded evidence has a separate
+[validation archive](../internal/validation-history/README.md).
 
 ## Known limitations
 
@@ -21,9 +21,10 @@ for accepted project-author work. Historical evidence has a separate
   have incomplete operational acceptance.
 - **Foreign resources:** receipt-owned withdrawal must preserve unrelated
   state, but arbitrary pre-existing production resources are outside the
-  release guarantees. The secondary-network runner has no independent
-  foreign-state witness. A witness extension must establish separate
-  ownership and compare its exact identity before and after CNI deletion.
+  release guarantees. The secondary-network runner implements an independently owned empty-switch
+  [witness](../testing/lifecycle-scenarios.md#foreign-state-witness) with exact
+  receipt-fenced observations and cleanup. Full live acceptance of that
+  separate witness in independent environments remains open.
 - **OVSDB path:** direct OVSDB programming is maintenance/test-only for this
   candidate. Advanced restart and withdrawal scenarios are deferred.
 - **Deployment:** the Operator and examples are experimental; production
@@ -38,6 +39,20 @@ for accepted project-author work. Historical evidence has a separate
   Investigate exact storage/process
   ownership and reattestation rather than unlinking a potentially live socket.
 
+## V2 lab onboarding and troubleshooting
+
+The [E2E Quick Start](../testing/quick-start.md) describes the supported
+profile path and the inputs that still require independent owner preparation.
+For a failed setup, retain preflight and startup diagnostics; for a failed
+functional case, retain raw route, state and packet observations. Review the
+[execution milestones](../testing/v2-profile-execution.md#execution-milestones-and-retained-evidence)
+and distinguish a failed operation, a blocked prerequisite, an incomplete
+acceptance and an unknown guest outcome after transport interruption. Never
+renew an authorization, reset a ledger, substitute a binary or force cleanup
+to resolve a failed test. The subsequent [three-profile functional qualification](../testing/functional-qualification-results.md) passed for the documented source; the same controls apply to future attempts.
+
+The supplemental Go campaign left [three privileged tests BLOCKED](../testing/publication-go-results.md#remaining-privileged-tests) before execution by the confined runtime mount prerequisite. This is not a product test failure; the specific assertions remain unqualified.
+
 ## Safe troubleshooting
 
 1. Confirm the selected integration, source/image identity and test scope.
@@ -51,5 +66,11 @@ for accepted project-author work. Historical evidence has a separate
    interfaces, journals or foreign database objects to force convergence.
 5. For live tests, use the [isolated lab and cleanup procedure](../../deploy/containerlab/README.md).
 
-See [release scope](../release/v0.1.0.md),
+The earlier Standalone Single-VTEP GoBGP CLI Unix resolver failure is resolved in the exercised
+readiness path after CLI/daemon alignment to v4.5.0, not an active blocker for
+that aligned environment. The current v4.12.0 baseline passed both Standalone
+profiles in [three-profile functional qualification](../testing/functional-qualification-results.md). See the [engineering finding](engineering-findings.md#standalone-single-vtep-cli-alignment-and-engineering-run-6)
+for the historical error and the limits of that run.
+
+See [release scope](../release/publication-readiness.md),
 [security guidance](../../SECURITY.md), and [testing procedures](../../TESTING_GUIDE.md).

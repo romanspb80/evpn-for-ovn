@@ -3,8 +3,11 @@ package nodeagent
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -21,6 +24,28 @@ import (
 type speakerReadinessError struct{ err error }
 
 func (g speakerReadinessError) Check(context.Context) error { return g.err }
+
+func TestSpeakerRPCUnavailable(t *testing.T) {
+	stopped := status.Error(codes.Unknown, "server stopped")
+	for _, failure := range []error{stopped, fmt.Errorf("speaker GetBgp: %w", stopped),
+		status.Error(codes.Unavailable, "socket unavailable"), status.Error(codes.DeadlineExceeded, "paused")} {
+		if !speakerRPCUnavailable(failure) {
+			t.Fatalf("known RPC availability status lost: %v", failure)
+		}
+	}
+	for _, failure := range []error{
+		status.Error(codes.Unknown, "server stopped unexpectedly"),
+		status.Error(codes.Unknown, "identity differs"),
+		status.Error(codes.PermissionDenied, "server stopped"),
+		errors.New("server stopped"),
+		errors.Join(stopped, errors.New("independent identity failure")),
+		fmt.Errorf("wrapped: %w", errors.Join(stopped, errors.New("identity differs"))),
+	} {
+		if speakerRPCUnavailable(failure) {
+			t.Fatalf("unproven or mixed RPC failure classified as availability: %v", failure)
+		}
+	}
+}
 
 func TestAttestedReadinessCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -50,6 +75,13 @@ func TestAttestedReadinessUnboundTransportFailure(t *testing.T) {
 	gate.readiness = speakerReadinessError{errors.New("speaker ASN differs")}
 	if _, security := inventoryFailureClass(gate.Check(context.Background())); !security {
 		t.Fatal("stale dial failure masked an observed speaker identity mismatch")
+	}
+	gate.readiness = speakerReadinessError{status.Error(codes.Unknown, "server stopped")}
+	for _, dialFailure := range []error{nil, temporary} {
+		guard.dialFailure = dialFailure
+		if _, security := inventoryFailureClass(gate.Check(context.Background())); !security {
+			t.Fatal("shutdown message without attested peer evidence was trusted")
+		}
 	}
 }
 
@@ -199,8 +231,12 @@ func TestSpeakerProcessContinuity(t *testing.T) {
 	}
 	rpcFailure := status.Error(codes.DeadlineExceeded, "paused speaker")
 	readiness := attestedReadiness{readiness: speakerReadinessError{rpcFailure}, continuity: guard}
-	if cause, security := inventoryFailureClass(readiness.Check(context.Background())); cause != "attested-speaker-rpc-unavailable" || security {
-		t.Fatal("freshly attested same-peer RPC outage was not availability")
+	for _, failure := range []error{rpcFailure, fmt.Errorf("speaker GetBgp: %w",
+		status.Error(codes.Unknown, "server stopped"))} {
+		readiness.readiness = speakerReadinessError{failure}
+		if cause, security := inventoryFailureClass(readiness.Check(context.Background())); cause != "attested-speaker-rpc-unavailable" || security {
+			t.Fatal("freshly attested same-peer RPC outage was not availability")
+		}
 	}
 	source.err = fmt.Errorf("API unavailable")
 	guard.dialFailure = &inventoryFailure{Cause: "speaker-transport-unavailable", Err: unix.ECONNREFUSED}
@@ -235,6 +271,10 @@ func TestSpeakerProcessContinuity(t *testing.T) {
 		t.Fatal(err)
 	}
 	child.Wait()
+	readiness.readiness = speakerReadinessError{status.Error(codes.Unknown, "server stopped")}
+	if cause, security := inventoryFailureClass(readiness.Check(context.Background())); cause != "verified-speaker-exit" || security {
+		t.Fatal("shutdown RPC lost independently verified peer exit")
+	}
 	if cause, security := inventoryFailureClass(guard.Check(context.Background())); cause != "verified-speaker-exit" || security {
 		t.Fatal("pidfd-confirmed exit was not classified as temporary")
 	}
@@ -285,5 +325,207 @@ func TestSpeakerProcessContinuity(t *testing.T) {
 	if c, err := guard.DialContext(context.Background(), "unix://"+path); err == nil {
 		c.Close()
 		t.Fatal("closed guard rebound")
+	}
+}
+
+func TestSpeakerExecutablePinReuseConditions(t *testing.T) {
+	old := time.Now().Add(-time.Hour)
+	stat := func() unix.Stat_t {
+		var st unix.Stat_t
+		st.Dev, st.Ino, st.Size = 7, 11, 4096
+		st.Mtim = unix.NsecToTimespec(old.UnixNano())
+		st.Ctim = unix.NsecToTimespec(old.UnixNano())
+		return st
+	}
+	base := stat()
+	same := stat()
+	pin := newSpeakerExecutablePin("digest", &base, &same, time.Now())
+	if !pin.cacheable || !pin.matches(&same) {
+		t.Fatal("settled unchanged executable was not reusable")
+	}
+	for name, mutate := range map[string]func(*unix.Stat_t){
+		"inode":  func(st *unix.Stat_t) { st.Ino++ },
+		"device": func(st *unix.Stat_t) { st.Dev++ },
+		"size":   func(st *unix.Stat_t) { st.Size++ },
+		"mtime":  func(st *unix.Stat_t) { st.Mtim.Nsec++ },
+		"ctime":  func(st *unix.Stat_t) { st.Ctim.Sec++ },
+	} {
+		changed := stat()
+		mutate(&changed)
+		if pin.matches(&changed) {
+			t.Fatalf("pinned digest reused after %s changed", name)
+		}
+		if p := newSpeakerExecutablePin("digest", &base, &changed, time.Now()); p.cacheable {
+			t.Fatalf("file changing during hashing (%s) was cacheable", name)
+		}
+	}
+	fresh := stat()
+	fresh.Ctim = unix.NsecToTimespec(time.Now().UnixNano())
+	if newSpeakerExecutablePin("digest", &fresh, &fresh, time.Now()).cacheable {
+		t.Fatal("racy recently changed executable was cacheable")
+	}
+	future := stat()
+	future.Mtim = unix.NsecToTimespec(time.Now().Add(time.Hour).UnixNano())
+	if newSpeakerExecutablePin("digest", &future, &future, time.Now()).cacheable {
+		t.Fatal("executable with future timestamp was cacheable")
+	}
+	var zero speakerExecutablePin
+	var nilPin *speakerExecutablePin
+	if zero.matches(&base) || nilPin.matches(&base) {
+		t.Fatal("unset pin reused a digest")
+	}
+}
+
+func TestSpeakerExecHelper(t *testing.T) {
+	if os.Getenv("EVPN_EXEC_HELPER") == "" {
+		return
+	}
+	fmt.Println("exec-helper-ready")
+	input := bufio.NewScanner(os.Stdin)
+	for input.Scan() {
+		if input.Text() == "exec" {
+			if err := unix.Exec(os.Args[0], os.Args, os.Environ()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func copySpeakerTestExecutable(t *testing.T, from, to string, extra []byte) {
+	t.Helper()
+	in, err := os.Open(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(out, in); err == nil {
+		_, err = out.Write(extra)
+	}
+	if err != nil {
+		out.Close()
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type acceptingSpeakerAttestor struct{}
+
+func (acceptingSpeakerAttestor) attest(context.Context, SpeakerProcessEvidence) (speakerAttestationEvidence, error) {
+	return speakerAttestationEvidence{}, nil
+}
+
+// The continuity digest reuse must never mask a same-PID exec of different
+// bytes at the same path, the case a pinned digest alone cannot distinguish.
+func TestSpeakerContinuityDigestReuseDetectsExecTransition(t *testing.T) {
+	if _, err := os.Readlink("/proc/1/ns/pid"); err != nil {
+		t.Skip("requires root visibility of host PID namespace; run the race test binary as root")
+	}
+	oldSettle := speakerExecutableSettle
+	speakerExecutableSettle = 0
+	t.Cleanup(func() { speakerExecutableSettle = oldSettle })
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	helper := filepath.Join(dir, "speaker")
+	copySpeakerTestExecutable(t, self, helper, nil)
+	time.Sleep(20 * time.Millisecond)
+	cmd := exec.Command(helper, "-test.run=^TestSpeakerExecHelper$")
+	cmd.Env = append(os.Environ(), "EVPN_EXEC_HELPER=1")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	lines := bufio.NewScanner(stdout)
+	waitReady := func() {
+		t.Helper()
+		done := make(chan bool, 1)
+		go func() {
+			for lines.Scan() {
+				if lines.Text() == "exec-helper-ready" {
+					done <- true
+					return
+				}
+			}
+			done <- false
+		}()
+		select {
+		case ok := <-done:
+			if !ok {
+				t.Fatal("exec helper did not become ready")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("exec helper startup timeout")
+		}
+	}
+	waitReady()
+	pid, uid := int32(cmd.Process.Pid), uint32(os.Geteuid())
+	process, pin, err := readSpeakerProcessWithPin(pid, uid, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pin.cacheable {
+		t.Fatal("test executable must be eligible for digest reuse")
+	}
+	reused, reusedPin, err := readSpeakerProcessWithPin(pid, uid, &pin)
+	if err != nil || reused != process || reusedPin != pin {
+		t.Fatalf("unchanged executable was not reused: %v", err)
+	}
+	pidfd, err := unix.PidfdOpen(int(pid), 0)
+	if err != nil {
+		t.Skipf("pidfd_open unavailable: %v", err)
+	}
+	guard := &unixSpeakerContinuity{attestor: acceptingSpeakerAttestor{}, fd: pidfd, bound: true, evidence: process, executable: pin}
+	defer guard.Close()
+	if err := guard.Check(context.Background()); err != nil {
+		t.Fatalf("unchanged speaker rejected: %v", err)
+	}
+	// Replace the executable path with different bytes, then exec the same PID.
+	replacement := filepath.Join(dir, "speaker.next")
+	copySpeakerTestExecutable(t, self, replacement, []byte("replacement"))
+	if err := os.Rename(replacement, helper); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(stdin, "exec\n"); err != nil {
+		t.Fatal(err)
+	}
+	waitReady()
+	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil || exe != process.Executable {
+		t.Fatalf("exec changed the executable path (%q, %v); test premise requires the same path", exe, err)
+	}
+	if err := guard.Check(context.Background()); err == nil {
+		t.Fatal("same-PID exec of different bytes at the same path was accepted")
+	}
+	changed, _, err := readSpeakerProcessWithPin(pid, uid, &pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := sha256.New()
+	file, err := os.Open(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(want, file); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	if changed.ExecutableSHA256 != hex.EncodeToString(want.Sum(nil)) || changed.ExecutableSHA256 == process.ExecutableSHA256 {
+		t.Fatal("pinned digest was reused for a different running executable image")
 	}
 }

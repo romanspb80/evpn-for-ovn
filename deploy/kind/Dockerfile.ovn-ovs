@@ -1,10 +1,55 @@
-FROM debian:sid-slim
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates iproute2 iputils-ping tcpdump netcat-openbsd \
-    openvswitch-switch ovn-central ovn-host \
-    && rm -rf /var/lib/apt/lists/*
+FROM debian:sid-slim@sha256:17d1843dae9ca66f1617c1e464f40d06059ccefb0c606e8b54687f253af1684e AS ovn-ovs
+
+ARG OVN_VERSION=26.09.0
+ARG BUILD_JOBS=4
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN rm -f /etc/apt/sources.list.d/debian.sources && \
+    echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261022T000000Z/ sid main' > /etc/apt/sources.list && \
+    apt-get update -o APT::Update::Error-Mode=any && apt-get install -y --no-install-recommends \
+      autoconf automake build-essential ca-certificates curl git iproute2 \
+      iputils-ping libcap-ng-dev libssl-dev libtool libunbound-dev \
+      netcat-openbsd pkg-config procps python3 python3-pyparsing tcpdump uuid-runtime && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    case "$OVN_VERSION" in \
+      26.09.0) ovn_commit=da7afdb1bffa5ff752f2e8ae50ffd7aecd2907f3; ovn_sha=b8d02eac5db842c15e886bc70ecef6357f261a5d3cefc5f2b51e609816dbd607; lib_commit=ba8649c1c3aec12a6f93877064c40d63ebbf3545; lib_sha=14f90b3cdd6286970eb24009c4364e2def2899953abe7b2c68eab0c50eb10302 ;; \
+      *) echo "Unsupported OVN version: $OVN_VERSION" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /build/ovs /build/ovn /build/ovs-lib; \
+    curl -fsSL https://codeload.github.com/openvswitch/ovs/tar.gz/b89dc80f0143f5bf3f58c48d54e82cc7f8d29da8 -o /build/ovs.tar.gz; \
+    echo '2b6da58179716d0eb3e18b5e10636910747659902f65bc8ebb7386d91f668bb8  /build/ovs.tar.gz' | sha256sum -c; \
+    curl -fsSL "https://codeload.github.com/ovn-org/ovn/tar.gz/$ovn_commit" -o /build/ovn.tar.gz; \
+    echo "$ovn_sha  /build/ovn.tar.gz" | sha256sum -c; \
+    curl -fsSL "https://codeload.github.com/openvswitch/ovs/tar.gz/$lib_commit" -o /build/ovs-lib.tar.gz; \
+    echo "$lib_sha  /build/ovs-lib.tar.gz" | sha256sum -c; \
+    tar -xf /build/ovs.tar.gz -C /build/ovs --strip-components=1; \
+    tar -xf /build/ovn.tar.gz -C /build/ovn --strip-components=1; \
+    tar -xf /build/ovs-lib.tar.gz -C /build/ovs-lib --strip-components=1; \
+    cd /build/ovs; ./boot.sh; ./configure --prefix=/usr --localstatedir=/var --sysconfdir=/etc; \
+    make -j"$BUILD_JOBS"; make install; \
+    cd /build/ovs-lib; ./boot.sh; ./configure --prefix=/usr --localstatedir=/var --sysconfdir=/etc; make -j"$BUILD_JOBS"; \
+    cd /build/ovn; ./boot.sh; ./configure --prefix=/usr --localstatedir=/var --sysconfdir=/etc --with-ovs-source=/build/ovs-lib; \
+    make -j"$BUILD_JOBS"; make install; \
+    rm -rf /build
+
 COPY deploy/kind/start-ovn-ovs.sh /usr/local/bin/start-ovn-ovs.sh
 RUN chmod +x /usr/local/bin/start-ovn-ovs.sh
-# Also copy ovn-nbctl to be accessible from sidecar
-RUN mkdir -p /usr/local/bin && ln -sf /usr/bin/ovn-nbctl /usr/local/bin/ovn-nbctl || true
+
+FROM ovn-ovs AS agent-build
+RUN curl -fsSL https://go.dev/dl/go1.27.3.linux-amd64.tar.gz -o /tmp/go.tar.gz && \
+    echo '65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40  /tmp/go.tar.gz' | sha256sum -c && \
+    tar -C /usr/local -xzf /tmp/go.tar.gz && rm /tmp/go.tar.gz
+ENV PATH="/usr/local/go/bin:${PATH}" CGO_ENABLED=0 GOTOOLCHAIN=local
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -trimpath -o /out/evpn_node_agent ./cmd/evpn-node-agent && \
+    go build -trimpath -o /out/evpn-cni ./cmd/evpn-cni
+
+FROM ovn-ovs
+COPY --from=agent-build /out/evpn_node_agent /usr/local/bin/evpn_node_agent
+COPY --from=agent-build /out/evpn-cni /usr/local/bin/evpn-cni
 CMD ["/usr/local/bin/start-ovn-ovs.sh"]

@@ -1,5 +1,6 @@
 @startuml
 autonumber
+skinparam backgroundColor #FFFFFF
 skinparam sequence {
   ArrowColor #2F5D7C
   LifeLineBorderColor #2F5D7C

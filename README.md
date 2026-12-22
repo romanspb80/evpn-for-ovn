@@ -1,209 +1,122 @@
 # EVPN for OVN
 
-EVPN for OVN helps network and platform engineers connect OVN workloads to
-external EVPN/VXLAN networks using GoBGP Type-2 routes and ownership-aware
-endpoint lifecycle. It is an experimental Go framework with bounded
-standalone Node-Agent and Kubernetes paths, not a production fabric installer
-or a guarantee of interchangeable deployment combinations.
+EVPN-for-OVN is an open-source networking framework that integrates OVN-based
+cloud networks with external BGP EVPN/VXLAN domains.
 
-EVPN Type-2 advertises endpoint MAC/IP reachability and the remote VTEP
-location; the framework connects that control-plane information to OVN/OVS
-VXLAN forwarding. GoBGP is the intentionally selected engine, not an
-interchangeable backend.
+It is designed to enable workloads within an OVN domain to communicate with
+external EVPN networks through single or multiple distributed VTEPs, while
+preserving native OVN networking.
 
-OVN/OVS is the intentional workload networking foundation, and GoBGP is the
-selected BGP/EVPN engine. The reusable framework core handles route processing,
-advertisement and withdrawal, endpoint ownership, authorization, fencing and
-durable recovery state. It is not an OVN-independent network platform or a
-production installer.
+Built on OVN/OVS and GoBGP, the framework provides a foundation for EVPN
+integration across different cloud orchestration and deployment environments.
+GoBGP is the selected BGP engine; this intent does not imply support for every
+platform.
 
-[![EVPN for OVN component overview](docs/uml/component-overview.svg)](docs/uml/component-overview.svg)
+<a id="use-cases"></a>
 
-## Architecture and components
+## Networking use cases
 
-- **EVPN Core:** Type-2 route reconciliation and owned endpoint lifecycle.
-- **Node-Agent:** node-local integration state and recovery; it serves CNI
-  requests only when started in the CNI-serving mode.
-- **GoBGP:** BGP/EVPN control-plane operations; optional k8gobgp provider in
-  Kubernetes environments.
-- **OVN/OVS:** workload forwarding, including the external VXLAN dataplane.
-- **Operator:** Kubernetes resource management for the Netlink core profile.
+Both use cases exchange endpoint MAC/IP reachability using BGP EVPN Type-2 and
+carry external workload traffic over VXLAN. The external EVPN domain is
+essential to both; BGP route exchange and workload packet forwarding are
+separate paths.
 
-Netlink manages Linux integration state consumed by OVN/OVS; a Linux bridge
-is not a separate workload-forwarding dataplane. BGP route exchange and
-OVN/OVS-to-external-VTEP packet forwarding are distinct paths.
+### Single-VTEP OVN-to-External EVPN Integration
 
-## Use Cases
+One OVN-side VTEP connects local OVN workloads to an external EVPN domain.
+This is a straightforward integration point when one participating chassis
+is sufficient.
 
-The primary validated networking use case is EVPN Type-2 connectivity across
-two OVN chassis, with GoBGP handling route exchange and OVN/OVS forwarding
-workload traffic over VXLAN.
+[![Single-VTEP overview](docs/uml/single-vtep-overview.svg)](docs/use-cases/single-vtep.md)
 
-### 1. [Two-Chassis EVPN Type-2 Connectivity](docs/use-cases/README.md#two-chassis-evpn-type-2-connectivity)
+[Understand Single-VTEP integration](docs/use-cases/single-vtep.md) ·
+[Try Standalone Single-VTEP](docs/testing/quick-start.md#standalone-single-vtep).
 
-Validation covers bidirectional forwarding, route reconciliation and
-withdrawal, Node-Agent restart recovery, and cleanup. The two chassis share one
-OVN NBDB/SBDB control plane; this is not independent-domain interconnection.
+### Multi-VTEP OVN-to-External EVPN Integration
 
-### 2. [Integrating OVN with an External EVPN/VXLAN Fabric](docs/use-cases/README.md#integrating-ovn-with-an-external-evpnvxlan-fabric)
+Multiple participating OVN chassis each use their own VTEP, Node-Agent and
+GoBGP speaker to process external EVPN routes. Workloads can use their
+chassis-local external path while native OVN connectivity between chassis
+remains intact.
 
-Integrate OVN-managed workloads with an existing EVPN fabric, including
-external VTEPs and BGP EVPN speakers such as FRR.
+[![Multi-VTEP overview](docs/uml/multi-vtep-overview.svg)](docs/use-cases/multi-vtep.md)
 
-The framework handles authorized endpoint advertisement, remote route import,
-and ownership-aware withdrawal.
+The bounded Standalone and Kubernetes deployments of this architecture passed
+functional qualification; the diagram is not evidence for every deployment.
+Distributed connectivity does not imply automatic endpoint failover or
+classical EVPN multihoming.
+[Understand Multi-VTEP integration](docs/use-cases/multi-vtep.md) ·
+[Try Standalone Multi-VTEP](docs/testing/quick-start.md#standalone-multi-vtep) ·
+[Try Kubernetes Multi-VTEP](docs/testing/quick-start.md#kubernetes-multi-vtep).
 
-**Status:** Experimental. General full-fabric and vendor interoperability are
-not qualified; the validated two-chassis scenario above is a narrower scope.
+## Try the networking use cases
 
-[![EVPN Type-2 control and OVN/OVS external VXLAN forwarding](docs/uml/external-evpn-fabric.svg)](docs/use-cases/README.md#integrating-ovn-with-an-external-evpnvxlan-fabric)
+The [E2E Quick Start](docs/testing/quick-start.md) takes you from the selected
+network topology to a disposable laboratory, profile requirements, guarded
+execution, [sequence diagrams with matching highlighted log markers](docs/testing/v2-profile-execution.md)
+and acceptance results. Start with the
+offline profile catalog or choose a live profile after owner preparation.
+All three profiles passed [three-profile functional qualification (43/43)](docs/testing/functional-qualification-results.md) on the documented committed source. See the [actual sequence-to-log correspondence](docs/testing/functional-qualification-log-map.md).
 
-The diagram separates route exchange, supporting Linux state and actual
-OVN/OVS-to-external-VTEP packets; it is not fabric-wide acceptance evidence.
+## Deployment and workload integration
 
-Independent OVN-domain interconnection remains planned; its design and
-validation requirements are tracked in the [roadmap](docs/roadmap/README.md#independent-ovn-domain-interconnection-planned).
+The networking use cases can be approached through experimental
+[standalone OVN integration](docs/guides/deployment-and-integration.md#standalone-ovn-integration)
+or [Kubernetes Operator deployment](docs/guides/deployment-and-integration.md#kubernetes-operator).
+[CNI/Multus](docs/solutions/kubernetes-cni/README.md) provides secondary
+Kubernetes workload attachments; it does not replace the primary CNI.
+The Operator currently uses `k8gobgp` as its Kubernetes speaker provider.
+These are integration mechanisms, not additional networking use cases or a
+promise that every combination is supported.
 
-### Deployment and Integration
+## Project Status
 
-The framework provides experimental integration paths for standalone OVN
-environments and Kubernetes deployments, including secondary CNI/Multus
-networking and Kubernetes Operator management.
+The project is **experimental**. The diagrams show intended architecture;
+implemented functionality and recorded validation are bounded to their
+documented configurations. OVN-Kubernetes and Neutron integrations are planned,
+not implemented.
 
-Deployment support varies by configuration. Refer to the
-[capability matrix](docs/project/capability-matrix.md) and
-[deployment guides](docs/architecture/deployment.md) for supported combinations
-and validation boundaries. The [detailed use-case guide](docs/use-cases/README.md)
-describes both networking goals and links supporting
-[deployment and operations](docs/guides/deployment-and-integration.md),
-[network topologies](docs/guides/network-topologies.md), and
-[reliability and lifecycle](docs/guides/reliability-and-lifecycle.md) guidance.
-
-## Implemented functionality
-
-The experimental framework provides Type-2 import/export with policy checks,
-exact path withdrawal and durable ownership receipts; CNI-serving Node-Agent
-ADD/CHECK/DEL when configured; identity-gated recovery; and Operator
-worker-inventory publication. Standalone EVPN import/export paths are
-separate and do not launch that CNI service. These are implementation
-features, not guarantees of generalized multi-VTEP recovery or production
-availability.
-
-## Architecture dimensions and release scope
-
-These are separate architectural questions, not a promise that every
-combination is implemented or supported. See the [capability
-matrix](docs/project/capability-matrix.md) for boundaries.
-
-| Dimension | v0.1.0 scope |
-|---|---|
-| Network-state programming | Netlink-Programmed is the selected experimental integration; OVSDB-Programmed is retained for maintenance and testing, outside release deployment scope. |
-| Deployment and orchestration | Standalone Node-Agent EVPN import/export is a non-CNI runtime and does not require the Operator. A CNI-serving Node-Agent may be launched separately for secondary-network service; that is distinct from the standalone non-CNI runtime. In Operator profiles, Node-Agent is optional in `managed-single-node` and required in `external-ovn`. |
-| Workload integration | Kubernetes CNI/Multus provides secondary attachments and OVN endpoint lifecycle; it is separate from the cluster's primary CNI and from standalone non-CNI EVPN paths. |
-| Platform integration | Project-owned OVN/OVS is current. OVN-Kubernetes and Neutron / ML2-OVN are planned, not implemented platform integrations. |
-| BGP/EVPN control plane | GoBGP is the BGP/EVPN engine. `k8gobgp` is an optional Kubernetes provider; the Operator currently accepts only `k8gobgp`, not a standalone-speaker provider. |
-
-The Kubernetes secondary CNI is separate from the cluster's primary CNI.
-Ordinary connectivity inside a shared OVN Geneve domain does not require
-EVPN Type-2 routes. External Type-2 exchange supplies EVPN/VXLAN integration;
-it does not replace OVN networking.
-
-## Quick start: build and offline tests
-
-Use the Go toolchain declared in `go.mod` and Python 3 for test harnesses.
-From the repository root:
-
-```bash
-go test ./...
-go build ./cmd/evpn-cni ./cmd/evpn-node-agent ./cmd/evpn-ovsdb \
-  ./services/evpn_mgmt ./services/ovsdb_mgmt ./services/bgp_ad_handler \
-  ./deploy/operator
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/lib -p 'test_*.py'
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/e2e -p 'test_*.py'
-```
-
-For configuration and usage examples, start with the
-[deployment guide](docs/architecture/deployment.md), the
-[Kubernetes CNI guide](docs/solutions/kubernetes-cni/README.md), or the
-[two-worker Operator example](deploy/operator/examples/two-worker/README.md).
-These require trusted disposable lab environments, not production clusters.
-Read [SECURITY.md](SECURITY.md) before any live workflow. The
-[testing guide](TESTING_GUIDE.md) explains preparation, scenarios, execution,
-evidence inspection and run-owned cleanup.
-
-## Project History
-
-EVPN-for-OVN began in [**2018**](https://github.com/romanspb80/evpn-for-ovn/commit/63777a5b23cd66f9776cb9a7c9de735773e860ec)
-as an experimental project for interconnecting
-OVN-based networks using BGP EVPN and VXLAN. The original Python prototype
-evolved with Ryu and ovsdbapp, with service communication through RabbitMQ and
-oslo.messaging.
-
-The modern Go implementation is a substantial architectural redesign using
-GoBGP and libovsdb, rather than a direct translation of the prototype. It
-introduces a modular framework, node-local ownership and lifecycle management,
-and Kubernetes CNI/Operator integration while retaining OVN/OVS as its
-networking foundation.
-
-The historical [`master` branch](https://github.com/romanspb80/evpn-for-ovn/tree/master)
-preserves the Python prototype and its development history.
-[`main`](https://github.com/romanspb80/evpn-for-ovn/tree/main) contains the
-modern Go framework. The prototype documents the project's origins; neither
-its historical examples nor the current experimental framework imply
-production readiness.
-
-## Roadmap at a glance
-
-Bounded Type-2/Netlink, standalone EVPN, the validated two-chassis Type-2
-scenario, secondary CNI/Multus and constrained Operator paths are
-implemented experimentally. Orphan/API-outage recovery and generalized
-multi-worker lifecycle lack complete acceptance. Type-5 and
-OVN-Kubernetes/Neutron integrations remain planned; Type-3 and multihoming
-are exploratory topics outside the release scope. A separate Type-2
-interoperability program names FRR and four vendor peers, all planned or
-awaiting authorized image availability; none is claimed to have passed.
-These are not delivery commitments. See the
-[complete roadmap and vendor test gates](docs/roadmap/README.md) and
-[known limitations](docs/known-issues/README.md).
+[Capability matrix](docs/project/capability-matrix.md) ·
+[Validation results](docs/testing/validation-results.md) ·
+[Publication candidate Go verification](docs/testing/publication-go-results.md) ·
+[v0.2.0 experimental release notes](docs/release/v0.2.0.md) ·
+[Publication readiness](docs/release/publication-readiness.md) ·
+[Historical v0.1.0 release](docs/release/v0.1.0.md) ·
+[Known limitations](docs/known-issues/README.md) ·
+[Security guidance](SECURITY.md)
 
 ## Documentation
 
-- [Practical user-facing use cases](docs/use-cases/README.md)
-- [Component overview](docs/architecture/component-overview.md)
-- [Architecture and component roles](docs/architecture/framework-architecture.md)
-- [Deployment and configuration](docs/architecture/deployment.md)
-- [Security contract](docs/security/netlink-deployment-security-contract.md)
-- [API reference](docs/api/README.md)
-- [Known limitations and troubleshooting](docs/known-issues/README.md)
-- [Development and testing](TESTING_GUIDE.md)
-- [Release scope](docs/release/v0.1.0.md)
-- [Capabilities and planned integrations](docs/project/capability-matrix.md)
-- [Roadmap and future work](docs/roadmap/README.md)
-- [Documentation index](docs/README.md)
+- [Use Cases](docs/use-cases/README.md)
+- [Deployment & Operations](docs/guides/deployment-and-integration.md)
+- [Architecture](docs/architecture/framework-architecture.md)
+- [API Reference](docs/api/README.md)
+- [Development & Testing](TESTING_GUIDE.md)
 
-## Experimental limitations and future work
+The [documentation index](docs/README.md) lists the available guides in detail.
 
-Implemented functionality is not production qualification. Generalized
-multi-VTEP lifecycle, arbitrary foreign-state preservation, production
-upgrade/rollback and service availability are outside the release guarantees.
-Missed CNI DEL/orphan recovery and Kubernetes API-unavailability recovery
-remain incomplete operational acceptance areas. Direct OVSDB regressions are
-deferred; Type-3 and Type-5 functionality are outside the implemented Type-2
-release scope.
+<a id="project-history"></a>
 
-Secure CNI transport requires root:root Unix peer authentication using
-`SO_PEERCRED` and kernel `SO_PEERPIDFD`, independently of optional continuity
-checks. The supported Operator profile excludes legacy
-unauthenticated management services. Privileged components still require
-trusted hosts and administrators; ClusterIP is not authentication.
+## Project Origins and Evolution
 
-## Contributing and license
+EVPN-for-OVN originated in 2018 as an independently developed open-source
+project exploring the integration of BGP EVPN Type-2 with OVN-based virtual
+networking.
 
-Use the [development and testing guide](TESTING_GUIDE.md) when extending
-components or harnesses. Keep changes scoped, add appropriate tests, and
-document configuration and security implications without claiming broader
-operational support.
+Roman Ptitcyn developed the original concept and Python prototype and released
+the implementation publicly. The prototype is preserved in the
+[master branch](https://github.com/romanspb80/evpn-for-ovn/tree/master).
+The project represents an early open-source exploration of EVPN-based external
+connectivity for OVN networks.
 
-The project is licensed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) and
-[licensing information](docs/release/licensing.md) for dependency and
-distribution considerations.
+The current Go-based framework builds upon the original concept, evolving it
+into a modular architecture with distributed EVPN integration, Kubernetes
+Operator support, and CNI-based workload integration.
+
+## Contributing
+
+See the [development and testing guide](TESTING_GUIDE.md) when contributing.
+
+## License
+
+The project is licensed under [Apache 2.0](LICENSE); see [NOTICE](NOTICE).

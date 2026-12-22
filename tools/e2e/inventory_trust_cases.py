@@ -212,6 +212,13 @@ def assert_foreign_preserved(before, after):
             raise fixture.IsolationError("foreign import ownership changed")
 
 
+def has_new_security_denial(before, after, node):
+    previous = before["workers"][node]["export"].get("InventoryTrust") or {}
+    current = after["workers"][node]["export"].get("InventoryTrust") or {}
+    return (current.get("Phase") == "FENCED" and current.get("Security") is True and
+            current.get("Denial", 0) > previous.get("Denial", 0))
+
+
 def await_fenced(test, endpoints, nodes):
     for _ in range(90):
         snapshot = test.gap_snapshot(endpoints)
@@ -584,7 +591,7 @@ def run_authorization(test, endpoints, identities, installation):
         write_protected(test, a, provider_path, json.dumps(invalid))
         for _ in range(90):
             during = test.gap_snapshot(endpoints)
-            if (during["workers"][a]["export"].get("InventoryTrust") or {}).get("Security"):
+            if has_new_security_denial(before, during, a):
                 break
             time.sleep(1)
         else:

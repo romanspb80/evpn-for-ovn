@@ -5,10 +5,10 @@
  -->
 <!-- Title: Modules Pages: 1 -->
 <svg width="1003pt" height="810pt"
- viewBox="0.00 0.00 1002.68 809.68" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+ viewBox="0.00 0.00 1002.68 809.68" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="100%" height="100%" fill="#ffffff"/>
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(15.84 793.84)">
 <title>Modules</title>
-<polygon fill="#fcfcfd" stroke="transparent" points="-15.84,15.84 -15.84,-793.84 986.84,-793.84 986.84,15.84 -15.84,15.84"/>
+<polygon fill="white" stroke="transparent" points="-15.84,15.84 -15.84,-793.84 986.84,-793.84 986.84,15.84 -15.84,15.84"/>
 <text text-anchor="start" x="235" y="-761.4" font-family="DejaVu Sans" font-weight="bold" font-size="17.00" fill="#172b4d">EVPN&#45;for&#45;OVN | implemented logical responsibilities</text>
 <text text-anchor="start" x="288" y="-750.8" font-family="DejaVu Sans" font-size="9.00" fill="#64748b">Groups describe source responsibilities, not standalone services or package boundaries</text>
 <g id="clust1" class="cluster">
@@ -226,7 +226,7 @@
 <path fill="#fff2de" stroke="#64748b" stroke-width="1.1" d="M597,-304C597,-304 493,-304 493,-304 487,-304 481,-298 481,-292 481,-292 481,-277 481,-277 481,-271 487,-265 493,-265 493,-265 597,-265 597,-265 603,-265 609,-271 609,-277 609,-277 609,-292 609,-292 609,-298 603,-304 597,-304"/>
 <text text-anchor="start" x="492" y="-290.8" font-family="DejaVu Sans" font-weight="bold" font-size="9.00" fill="#172b4d">OVSDB&#45;Programmed</text>
 <text text-anchor="start" x="490" y="-282.6" font-family="DejaVu Sans" font-size="8.00" fill="#172b4d">maintenance / testing only</text>
-<text text-anchor="start" x="490.5" y="-274.6" font-family="DejaVu Sans" font-size="8.00" fill="#172b4d">outside v0.1.0 deployment</text>
+<text text-anchor="start" x="490.5" y="-274.6" font-family="DejaVu Sans" font-size="8.00" fill="#172b4d">outside deployment</text>
 </g>
 <!-- gobgp -->
 <g id="node12" class="node">

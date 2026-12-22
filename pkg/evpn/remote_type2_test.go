@@ -89,6 +89,19 @@ func TestRemoteType2DecodePolicy(t *testing.T) {
 	if _, err := importConfig().ValidateRoute(r); err != nil {
 		t.Fatal(err)
 	}
+	appendUnsupportedCommunity := func(attrs *[]bgp.PathAttributeInterface, community bgp.ExtendedCommunityInterface) {
+		for i, attribute := range *attrs {
+			communities, ok := attribute.(*bgp.PathAttributeExtendedCommunities)
+			if !ok {
+				continue
+			}
+			value := append([]bgp.ExtendedCommunityInterface{}, communities.Value...)
+			value = append(value, community)
+			(*attrs)[i] = bgp.NewPathAttributeExtendedCommunities(value)
+			return
+		}
+		t.Fatal("missing extended communities path attribute")
+	}
 	for _, tc := range []struct {
 		name string
 		edit func(*api.Path)
@@ -112,6 +125,35 @@ func TestRemoteType2DecodePolicy(t *testing.T) {
 			tc.edit(p)
 			if _, err := DecodeRemoteType2(p); err == nil {
 				t.Fatal("invalid raw route accepted")
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name  string
+		build func(*[]bgp.PathAttributeInterface)
+	}{
+		{"unsupported-mac-mobility", func(attrs *[]bgp.PathAttributeInterface) {
+			appendUnsupportedCommunity(attrs, &bgp.MacMobilityExtended{Sequence: 7})
+		}},
+		{"unsupported-default-gateway", func(attrs *[]bgp.PathAttributeInterface) {
+			appendUnsupportedCommunity(attrs, bgp.NewDefaultGatewayExtended())
+		}},
+		{"unsupported-esi-label", func(attrs *[]bgp.PathAttributeInterface) {
+			appendUnsupportedCommunity(attrs, bgp.NewESILabelExtended(17, false))
+		}},
+		{"unsupported-es-import", func(attrs *[]bgp.PathAttributeInterface) {
+			appendUnsupportedCommunity(attrs, bgp.NewESImportRouteTarget("aa:bb:cc:dd:ee:ff"))
+		}},
+		{"unsupported-router-mac", func(attrs *[]bgp.PathAttributeInterface) {
+			appendUnsupportedCommunity(attrs, &bgp.RouterMacExtended{Mac: net.HardwareAddr{0x02, 0x00, 0x00, 0xaa, 0xbb, 0xcc}})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := importPath(t, func(_ *bgp.EVPNMacIPAdvertisementRoute, attrs *[]bgp.PathAttributeInterface) {
+				tc.build(attrs)
+			})
+			if _, err := DecodeRemoteType2(p); err == nil {
+				t.Fatal("unsupported community accepted")
 			}
 		})
 	}
